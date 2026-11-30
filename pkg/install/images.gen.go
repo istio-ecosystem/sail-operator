@@ -18,8 +18,9 @@ package install
 
 import "github.com/istio-ecosystem/sail-operator/pkg/config"
 
-func init() {
-	config.Config.ImageDigests = map[string]config.IstioImageConfig{
+// DefaultImageDigests returns the default image digests for each supported Istio version.
+func DefaultImageDigests() map[string]config.IstioImageConfig {
+	return map[string]config.IstioImageConfig{
 		"v1.31.4": {
 			IstiodImage:  "quay.io/sail-dev/pilot:1.31.4",
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.4",
@@ -110,5 +111,20 @@ func init() {
 			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.5a221077dc16e40052db6e33ca1c799fb21ef58c",
 			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.5a221077dc16e40052db6e33ca1c799fb21ef58c",
 		},
+	}
+}
+
+// InitDefaultImageDigests initializes config.Config.ImageDigests with default image digests.
+// Any image digests already configured are preserved.
+func InitDefaultImageDigests() {
+	defaultDigests := DefaultImageDigests()
+	if config.Config.ImageDigests == nil {
+		config.Config.ImageDigests = defaultDigests
+		return
+	}
+	for k, v := range defaultDigests {
+		if _, ok := config.Config.ImageDigests[k]; !ok {
+			config.Config.ImageDigests[k] = v
+		}
 	}
 }
