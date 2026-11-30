@@ -22,7 +22,10 @@ import (
 	"time"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/istiovalues"
+	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	. "github.com/istio-ecosystem/sail-operator/pkg/test/util/ginkgo"
+	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
@@ -68,6 +71,34 @@ func expectNoReconciliation(controller string, action func()) {
 		latestCount := getReconcileCount(g, controller)
 		g.Expect(latestCount).To(Equal(reconcileCount))
 	}, 5*time.Second).Should(Succeed(), "%s was reconciled when it shouldn't have been", controller)
+}
+
+// expectedRevisionSpec returns the IstioRevision spec the operator should derive
+// from the given Istio resource.
+func expectedRevisionSpec(istio *v1.Istio, revName string) v1.IstioRevisionSpec {
+	GinkgoHelper()
+	version, err := istioversion.Resolve(istio.Spec.Version)
+	Expect(err).NotTo(HaveOccurred())
+
+	values, err := istiovalues.ApplyIstioVendorDefaults(version, istio.Spec.Values.DeepCopy())
+	Expect(err).NotTo(HaveOccurred())
+
+	if values.Global == nil {
+		values.Global = &v1.GlobalConfig{}
+	}
+	if values.Global.ConfigValidation == nil {
+		values.Global.ConfigValidation = new(true)
+	}
+
+	values.Global.IstioNamespace = &istio.Spec.Namespace
+	values.Revision = &revName
+	values.DefaultRevision = nil
+
+	return v1.IstioRevisionSpec{
+		Version:   version,
+		Namespace: istio.Spec.Namespace,
+		Values:    values,
+	}
 }
 
 func deleteAll[T client.Object, L client.ObjectList](ctx context.Context, object T, list L) {
