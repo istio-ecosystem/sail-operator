@@ -126,19 +126,19 @@ fi
 # The checklist is only needed when the PR actually added Istio versions, i.e.
 # changed pkg/istioversion/versions.yaml. Most "Automator: Update dependencies"
 # PRs only bump libraries/tools and must not open one.
-# Note: `gh pr diff --name-only` fails with HTTP 406 when the PR touches >300
-# files. Fall back to `List pull request files` API (paginated, handles thousands).
-PR_FILES=""
-if ! PR_FILES=$(gh pr diff "${PR_URL}" --repo "${REPO}" --name-only 2>&1); then
-  if grep -q "too_large\|maximum number of files" <<< "${PR_FILES}"; then
-    echo "PR diff too large (>300 files), falling back to List files API..."
-    PR_NUM=$(sed -E 's|.*/pull/([0-9]+).*|\1|' <<< "${PR_URL}")
-    PR_FILES=$(gh api "repos/${REPO}/pulls/${PR_NUM}/files" --paginate --jq '.[].filename')
-  else
-    echo "${PR_FILES}" >&2
-    exit 1
-  fi
+# Use the "List pull request files" REST API (up to 3000 files). Do not use
+# `gh pr view --json files` (caps at 100) or `gh pr diff --name-only` (fails
+# with HTTP 406 above 300 files); these PRs regularly change several hundred.
+# `gh api --paginate` follows the Link headers and applies --jq to every page,
+# so no manual paging loop is needed. If the call fails (auth, network, bad
+# URL), `set -e` aborts the job instead of treating an empty list as "no
+# versions.yaml change" and silently skipping the checklist.
+PR_NUM=$(sed -nE 's|.*/pull/([0-9]+).*|\1|p' <<< "${PR_URL}")
+if [[ -z "${PR_NUM}" ]]; then
+  echo "Could not parse PR number from --pr-url: ${PR_URL}" >&2
+  exit 1
 fi
+PR_FILES=$(gh api "repos/${REPO}/pulls/${PR_NUM}/files?per_page=100" --paginate --jq '.[].filename')
 if ! grep -qx "pkg/istioversion/versions.yaml" <<< "${PR_FILES}"; then
   echo "PR did not change pkg/istioversion/versions.yaml; no Istio version was added; skipping."
   exit 0
