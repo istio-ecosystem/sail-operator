@@ -140,24 +140,7 @@ var _ = Describe("Istio resource", Ordered, func() {
 				g.Expect(rev.GetOwnerReferences()).To(ContainElement(NewOwnerReference(istio)))
 			}).Should(Succeed())
 
-			Expect(rev.Spec).To(Equal(v1.IstioRevisionSpec{
-				Version:   istio.Spec.Version,
-				Namespace: istio.Spec.Namespace,
-				Values: &v1.Values{
-					Global: &v1.GlobalConfig{
-						ConfigValidation: new(true),
-						IstioNamespace:   &istio.Spec.Namespace,
-					},
-					Pilot: &v1.PilotConfig{
-						Image: ptr.Of(pilotImage),
-						Cni: &v1.CNIUsageConfig{
-							Enabled: new(true),
-						},
-					},
-					Revision:        &revKey.Name,
-					DefaultRevision: nil,
-				},
-			}))
+			Expect(rev.Spec).To(Equal(expectedRevisionSpec(istio, revKey.Name)))
 		})
 
 		When("the underlying IstioRevision is stuck in a pending state", func() {
@@ -220,24 +203,7 @@ var _ = Describe("Istio resource", Ordered, func() {
 			It("recreates the IstioRevision", func() {
 				Eventually(k8sClient.Get).WithArguments(ctx, revKey, rev).Should(Succeed())
 				Expect(rev.GetOwnerReferences()).To(ContainElement(NewOwnerReference(istio)))
-				Expect(rev.Spec).To(Equal(v1.IstioRevisionSpec{
-					Version:   istio.Spec.Version,
-					Namespace: istio.Spec.Namespace,
-					Values: &v1.Values{
-						Global: &v1.GlobalConfig{
-							ConfigValidation: new(true),
-							IstioNamespace:   &istio.Spec.Namespace,
-						},
-						Pilot: &v1.PilotConfig{
-							Image: ptr.Of(pilotImage),
-							Cni: &v1.CNIUsageConfig{
-								Enabled: new(true),
-							},
-						},
-						Revision:        &revKey.Name,
-						DefaultRevision: nil,
-					},
-				}))
+				Expect(rev.Spec).To(Equal(expectedRevisionSpec(istio, revKey.Name)))
 			})
 		})
 
