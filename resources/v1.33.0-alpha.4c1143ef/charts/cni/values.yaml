@@ -165,7 +165,7 @@ _internal_defaults_do_not_set:
     hub: registry.istio.io/testing
 
     # Default tag for Istio images.
-    tag: 1.33.0-alpha.8d6075f26741fb3f9745999866f4d938e0eac907
+    tag: 1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d
 
     # Variant of the image to use.
     # Currently supported are: [debug, distroless]
