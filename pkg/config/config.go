@@ -50,22 +50,31 @@ type ReconcilerConfig struct {
 	OperatorNamespace       string
 	MaxConcurrentReconciles int
 	TLSConfig               *TLSConfig
+	OperatorConfig          OperatorConfig
 }
 
 func Read(configFile string) error {
+	return ReadInto(configFile, &Config)
+}
+
+func ReadBytes(data []byte) error {
+	return ReadBytesInto(data, &Config)
+}
+
+func ReadInto(configFile string, cfg *OperatorConfig) error {
 	p, err := properties.LoadFile(configFile, properties.UTF8)
 	if err != nil {
 		return err
 	}
-	return decodeProperties(p)
+	return decodePropertiesInto(p, cfg)
 }
 
-func ReadBytes(data []byte) error {
+func ReadBytesInto(data []byte, cfg *OperatorConfig) error {
 	p, err := properties.Load(data, properties.UTF8)
 	if err != nil {
 		return err
 	}
-	return decodeProperties(p)
+	return decodePropertiesInto(p, cfg)
 }
 
 func decodeProperties(p *properties.Properties) error {

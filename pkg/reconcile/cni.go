@@ -19,7 +19,6 @@ import (
 	"fmt"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
-	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"github.com/istio-ecosystem/sail-operator/pkg/istiovalues"
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
@@ -79,7 +78,7 @@ func (r *CNIReconciler) ComputeValues(
 	}
 
 	// Apply image digests from configuration, if not already set by user
-	userValues = istiovalues.ApplyCNIImageDigests(resolvedVersion, userValues, config.Config)
+	userValues = istiovalues.ApplyCNIImageDigests(resolvedVersion, userValues, r.cfg.OperatorConfig)
 
 	// Apply vendor-specific default values
 	userValues, err = istiovalues.ApplyIstioCNIVendorDefaults(resolvedVersion, userValues)
