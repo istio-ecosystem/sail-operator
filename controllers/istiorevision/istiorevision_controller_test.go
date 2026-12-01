@@ -16,20 +16,27 @@ package istiorevision
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
+	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	sharedreconcile "github.com/istio-ecosystem/sail-operator/pkg/reconcile"
 	"github.com/istio-ecosystem/sail-operator/pkg/reconciler"
 	"github.com/istio-ecosystem/sail-operator/pkg/scheme"
 	"github.com/istio-ecosystem/sail-operator/pkg/test/podwatch"
 	. "github.com/onsi/gomega"
+	"helm.sh/helm/v4/pkg/release"
+	releasecommon "helm.sh/helm/v4/pkg/release/common"
+	releasev1 "helm.sh/helm/v4/pkg/release/v1"
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -1157,4 +1164,213 @@ func TestPodWatchPredicateHonorsIgnoreAnnotation(t *testing.T) {
 
 	result := podWatchPredicate().Update(event.UpdateEvent{ObjectOld: oldPod, ObjectNew: newPod})
 	g.Expect(result).To(BeFalse(), "the opt-out annotation must suppress an otherwise relevant event")
+}
+
+// TestReconcileChartApply covers the decision the reconciler takes about the Helm charts.
+// The decision logic itself is specified in TestChartStateStore; this is about the
+// reconciler honoring it, and about the result it returns so the backstop actually fires.
+func TestReconcileChartApply(t *testing.T) {
+	const version = "v1.31.4"
+
+	newTestReconciler := func() (*Reconciler, *v1.IstioRevision, *countingChartReconciler) {
+		rev := &v1.IstioRevision{
+			ObjectMeta: metav1.ObjectMeta{Name: "default"},
+			Spec: v1.IstioRevisionSpec{
+				Version:   version,
+				Namespace: "istio-system",
+				Values: &v1.Values{
+					Revision: new(""),
+					Global:   &v1.GlobalConfig{IstioNamespace: new("istio-system")},
+				},
+			},
+		}
+		cfg := config.ReconcilerConfig{
+			ResourceFS: fstest.MapFS{
+				version + "/charts/istiod/Chart.yaml": &fstest.MapFile{Data: []byte("name: istiod\n")},
+				version + "/charts/base/Chart.yaml":   &fstest.MapFile{Data: []byte("name: base\n")},
+			},
+			Platform:                config.PlatformKubernetes,
+			MaxConcurrentReconciles: 1,
+		}
+		cl := fake.NewClientBuilder().
+			WithScheme(scheme.Scheme).
+			WithStatusSubresource(&v1.IstioRevision{}).
+			WithObjects(rev, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "istio-system"}}).
+			Build()
+		chartManager := newCountingChartReconciler()
+		return NewReconciler(cfg, cl, scheme.Scheme, chartManager), rev, chartManager
+	}
+
+	t.Run("installs on the first reconciliation", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		result, err := r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(Equal(2), "istiod and base charts")
+		// Without this the backstop would never fire for a revision that nothing ever
+		// touches again.
+		g.Expect(result.RequeueAfter).To(Equal(DefaultChartBackstopInterval))
+	})
+
+	t.Run("does not install again when nothing changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		// Stands in for every reconciliation triggered by workload churn: a pod event
+		// reaches this controller, the InUse condition is recomputed, and no Helm work is
+		// done.
+		result, err := r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(Equal(installs), "an unchanged reconciliation must not render or apply the charts")
+		g.Expect(result.RequeueAfter).To(BeNumerically(">", 0), "the backstop must stay scheduled")
+		g.Expect(result.RequeueAfter).To(BeNumerically("<=", DefaultChartBackstopInterval))
+	})
+
+	t.Run("installs again when the spec changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		rev.Spec.Values.MeshConfig = &v1.MeshConfig{TrustDomain: new("example.com")}
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	t.Run("installs again when a chart-owned resource changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		// What the watch does when someone edits or deletes a resource the charts own.
+		r.chartState.MarkDirty(rev.Name)
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	t.Run("retries after a failed install", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+		chartManager.err = errors.New("apiserver is down")
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).To(HaveOccurred())
+		installs := chartManager.installs
+
+		// A failed install must not be recorded as done, or the charts would not be
+		// installed until the backstop an hour later.
+		chartManager.err = nil
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	// A Helm release can be left missing, stuck pending or failed by something other than
+	// this controller: Helm keeps releases in Secrets that carry no owner reference back to
+	// the revision, so no watch can report it. Nothing about the revision or its resources
+	// has changed in any of these cases, so only looking at the release itself finds them,
+	// and applying is what repairs them.
+	releaseStates := map[string]struct {
+		status  releasecommon.Status
+		missing bool
+	}{
+		"a missing release is reinstalled":          {missing: true},
+		"a release stuck pending-install is healed": {status: releasecommon.StatusPendingInstall},
+		"a release stuck pending-upgrade is healed": {status: releasecommon.StatusPendingUpgrade},
+		"a release stuck uninstalling is healed":    {status: releasecommon.StatusUninstalling},
+		"a failed release is healed":                {status: releasecommon.StatusFailed},
+	}
+	for name, state := range releaseStates {
+		t.Run(name, func(t *testing.T) {
+			g := NewWithT(t)
+			r, rev, chartManager := newTestReconciler()
+
+			_, err := r.Reconcile(context.TODO(), rev)
+			g.Expect(err).NotTo(HaveOccurred())
+			installs := chartManager.installs
+
+			// Corrupt the release out of band, leaving everything else untouched.
+			if state.missing {
+				chartManager.releases = map[string]bool{}
+			} else {
+				chartManager.status = state.status
+			}
+
+			_, err = r.Reconcile(context.TODO(), rev)
+
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+		})
+	}
+
+	t.Run("reports an unreadable chart rather than skipping it", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, _ := newTestReconciler()
+		r.chartFingerprints = newChartFingerprintCache(fstest.MapFS{})
+
+		_, err := r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).To(HaveOccurred())
+		g.Expect(err.Error()).To(ContainSubstring("fingerprint chart"))
+	})
+}
+
+// countingChartReconciler counts chart installs and keeps just enough release state for the
+// reconciler's release health probe: an installed chart reports a deployed release, as the
+// real Helm storage would.
+type countingChartReconciler struct {
+	installs int
+	err      error
+	// status of the releases this reconciler reports; deployed unless a test says otherwise.
+	status releasecommon.Status
+	// releases that have been installed, keyed by namespace/name.
+	releases map[string]bool
+}
+
+func newCountingChartReconciler() *countingChartReconciler {
+	return &countingChartReconciler{status: releasecommon.StatusDeployed, releases: map[string]bool{}}
+}
+
+func (c *countingChartReconciler) UpgradeOrInstallChart(
+	_ context.Context, _ fs.FS, _ string, _ helm.Values, namespace, releaseName string, _ *metav1.OwnerReference,
+) (release.Releaser, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
+	c.installs++
+	c.releases[namespace+"/"+releaseName] = true
+	return c.release(), nil
+}
+
+func (c *countingChartReconciler) UninstallChart(_ context.Context, releaseName, namespace string) (*release.UninstallReleaseResponse, error) {
+	delete(c.releases, namespace+"/"+releaseName)
+	return &release.UninstallReleaseResponse{}, nil
+}
+
+func (c *countingChartReconciler) GetRelease(_ context.Context, namespace, releaseName string) (release.Releaser, error) {
+	if !c.releases[namespace+"/"+releaseName] {
+		return nil, nil
+	}
+	return c.release(), nil
+}
+
+func (c *countingChartReconciler) release() *releasev1.Release {
+	return &releasev1.Release{Info: &releasev1.Info{Status: c.status}}
 }
