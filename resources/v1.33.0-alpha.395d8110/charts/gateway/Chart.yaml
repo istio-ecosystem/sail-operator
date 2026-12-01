@@ -1,5 +1,5 @@
 apiVersion: v2
-appVersion: 1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d
+appVersion: 1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619
 description: Helm chart for deploying Istio gateways
 icon: https://istio.io/latest/favicons/android-192x192.png
 keywords:
@@ -9,4 +9,4 @@ name: gateway
 sources:
 - https://github.com/istio/istio
 type: application
-version: 1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d
+version: 1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619
