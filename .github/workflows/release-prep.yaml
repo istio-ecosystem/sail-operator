@@ -10,6 +10,11 @@ name: Release preparation
 #
 # Re-running is safe: the prep branch is recreated from release-X.Y and force-pushed,
 # and an already open PR is reused.
+#
+# Before preparing the next release, VERSION is cross-checked against the latest
+# version published in redhat-openshift-ecosystem/community-operators-prod; the
+# workflow halts on mismatch (previous release not fully published, or VERSION not
+# bumped after the last release).
 
 on:
   workflow_dispatch:
@@ -83,8 +88,33 @@ jobs:
             PREVIOUS="${CURRENT}"
           fi
 
-          # Latest stable Istio patch of the branch's own minor (versions.yaml lists newest first).
           MINOR="${RELEASE_BRANCH#release-}"
+
+          # community-operators-prod is the source of truth for what was actually
+          # published. When preparing the next release, the version being replaced
+          # (CURRENT, which becomes PREVIOUS) must be the latest published version
+          # of this minor; halt otherwise:
+          #  - catalog behind: the CURRENT bundle PR is not merged yet, so that
+          #    release is not finished (see its checklist);
+          #  - catalog ahead: VERSION was not bumped after the last release.
+          # Skipped while a release is in progress (TARGET == CURRENT): the catalog
+          # legitimately lags behind the repo until the bundle is published.
+          if [[ "${TARGET}" != "${CURRENT}" ]]; then
+            if ! PUBLISHED_VERSIONS=$(gh api repos/redhat-openshift-ecosystem/community-operators-prod/contents/operators/sailoperator --jq '.[].name' 2>/dev/null); then
+              echo "::error::Failed to list sailoperator versions in community-operators-prod"
+              exit 1
+            fi
+            # Exact X.Y.Z entries of this minor; excludes nightlies and rcs.
+            PUBLISHED=$(grep -E "^${MINOR//./\\.}\.[0-9]+$" <<< "${PUBLISHED_VERSIONS}" | sort -V | tail -1 || true)
+            echo "Latest ${MINOR}.x published in community-operators-prod: ${PUBLISHED:-none}"
+            if [[ "${PUBLISHED}" != "${CURRENT}" ]]; then
+              echo "::error::VERSION ${CURRENT} on ${RELEASE_BRANCH} is not the latest published ${MINOR}.x version in community-operators-prod (latest: ${PUBLISHED:-none})."
+              echo "Either the ${CURRENT} bundle is not published yet (finish that release first), or VERSION was not bumped after ${PUBLISHED} was released."
+              exit 1
+            fi
+          fi
+
+          # Latest stable Istio patch of the branch's own minor (versions.yaml lists newest first).
           ISTIO_VERSION=$(grep -E "^[[:space:]]+version: ${MINOR//./\\.}\.[0-9]+$" pkg/istioversion/versions.yaml \
             | head -1 | sed -E 's/.*version:[[:space:]]*//')
           if [[ -z "${ISTIO_VERSION}" ]]; then
