@@ -310,15 +310,15 @@ versions:
   - name: v1.21.6
     eol: true
   - name: master
-    ref: v1.33.0-alpha.4c1143ef
-  - name: v1.33.0-alpha.4c1143ef
-    version: 1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d
+    ref: v1.33.0-alpha.395d8110
+  - name: v1.33.0-alpha.395d8110
+    version: 1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619
     repo: https://github.com/istio/istio
     branch: master
-    commit: 4c1143efedb4745be03b502222bed1913692ff0d
+    commit: 395d811050464641c24ab46e8212b593a9f17619
     charts:
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d/helm/base-1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d/helm/cni-1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d/helm/gateway-1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d/helm/istiod-1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d/helm/ztunnel-1.33.0-alpha.4c1143efedb4745be03b502222bed1913692ff0d.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619/helm/base-1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619/helm/cni-1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619/helm/gateway-1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619/helm/istiod-1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619/helm/ztunnel-1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619.tgz

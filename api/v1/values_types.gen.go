@@ -2335,6 +2335,15 @@ type MeshConfig struct {
 	// validation. When unset, ServiceEntry behaves as it does today (public visibility,
 	// cluster-wide; ambient ignores `exportTo`).
 	ServiceEntryVisibility *ServiceEntryVisibility `json:"serviceEntryVisibility,omitempty"`
+	// Maps workload namespace to the Kubernetes CSR signer suffix authorized for
+	// that namespace when Istiod acts as a registration authority
+	// (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the
+	// Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value.
+	// If the map is non-empty, any CreateCertificate request whose caller namespace
+	// is not present in the map, or whose requested signer does not match, is
+	// rejected. If the map is empty, no signer authorization is enforced (default,
+	// backward-compatible behavior).
+	CertSignerNamespaceMap map[string]string `json:"certSignerNamespaceMap,omitempty"`
 }
 
 // ServiceEntryVisibility controls the visibility of ServiceEntry resources
@@ -3447,7 +3456,7 @@ type ServiceEntryVisibilityMatchRule struct {
 
 const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\n" +
-	"\x1amesh/v1alpha1/config.proto\x12\x13istio.mesh.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x19mesh/v1alpha1/proxy.proto\x1a*networking/v1alpha3/destination_rule.proto\x1a)networking/v1alpha3/virtual_service.proto\"\xbfx\n" +
+	"\x1amesh/v1alpha1/config.proto\x12\x13istio.mesh.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x19mesh/v1alpha1/proxy.proto\x1a*networking/v1alpha3/destination_rule.proto\x1a)networking/v1alpha3/virtual_service.proto\"\x82z\n" +
 	"\n" +
 	"MeshConfig\x12*\n" +
 	"\x11proxy_listen_port\x18\x04 \x01(\x05R\x0fproxyListenPort\x129\n" +
@@ -3500,7 +3509,8 @@ const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\tmesh_mTLS\x18? \x01(\v2).istio.mesh.v1alpha1.MeshConfig.TLSConfigR\bmeshMTLS\x12L\n" +
 	"\ftls_defaults\x18@ \x01(\v2).istio.mesh.v1alpha1.MeshConfig.TLSConfigR\vtlsDefaults\x12j\n" +
 	"\x16default_traffic_policy\x18G \x01(\v24.istio.mesh.v1alpha1.MeshConfig.DefaultTrafficPolicyR\x14defaultTrafficPolicy\x12e\n" +
-	"\x18service_entry_visibility\x18H \x01(\v2+.istio.mesh.v1alpha1.ServiceEntryVisibilityR\x16serviceEntryVisibility\x1a\x88\x02\n" +
+	"\x18service_entry_visibility\x18H \x01(\v2+.istio.mesh.v1alpha1.ServiceEntryVisibilityR\x16serviceEntryVisibility\x12v\n" +
+	"\x19cert_signer_namespace_map\x18K \x03(\v2;.istio.mesh.v1alpha1.MeshConfig.CertSignerNamespaceMapEntryR\x16certSignerNamespaceMap\x1a\x88\x02\n" +
 	"\x15OutboundTrafficPolicy\x12N\n" +
 	"\x04mode\x18\x01 \x01(\x0e2:.istio.mesh.v1alpha1.MeshConfig.OutboundTrafficPolicy.ModeR\x04mode\x12>\n" +
 	"\x03tls\x18\x02 \x01(\v2,.istio.networking.v1alpha3.ClientTLSSettingsR\x03tls\"_\n" +
@@ -3747,7 +3757,10 @@ const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\aTLSV1_3\x10\x02\x1a\xcc\x01\n" +
 	"\x14DefaultTrafficPolicy\x12Z\n" +
 	"\x0fconnection_pool\x18\x01 \x01(\v21.istio.networking.v1alpha3.ConnectionPoolSettingsR\x0econnectionPool\x12X\n" +
-	"\x11outlier_detection\x18\x02 \x01(\v2+.istio.networking.v1alpha3.OutlierDetectionR\x10outlierDetection\"J\n" +
+	"\x11outlier_detection\x18\x02 \x01(\v2+.istio.networking.v1alpha3.OutlierDetectionR\x10outlierDetection\x1aI\n" +
+	"\x1bCertSignerNamespaceMapEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"J\n" +
 	"\x15IngressControllerMode\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\a\n" +
 	"\x03OFF\x10\x01\x12\v\n" +
