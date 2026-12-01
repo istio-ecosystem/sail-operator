@@ -15,10 +15,19 @@ spec:
     interval: 30s
     path: /metrics
     port: https
+    relabelings:
+    - replacement: $1.svc:8443
+      separator: .
+      sourceLabels:
+      - __meta_kubernetes_service_name
+      - __meta_kubernetes_namespace
+      targetLabel: __address__
     scheme: https
     tlsConfig:
-      caFile: /etc/prometheus/configmaps/serving-certs-ca-bundle/service-ca.crt
-      serverName: sail-operator-metrics-service.openshift-operators.svc
+      ca:
+        configMap:
+          key: service-ca.crt
+          name: sailoperator-metrics-ca
   selector:
     matchLabels:
       control-plane: sail-operator
