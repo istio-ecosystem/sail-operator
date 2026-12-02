@@ -1048,13 +1048,10 @@ func newReconcilerTestConfig(t *testing.T) config.ReconcilerConfig {
 	}
 }
 
-// TestPodWatchPredicate is the specification of which pod events wake this controller.
-//
-// A pod event can only ever change the InUse condition, so the question for each scenario is
-// whether it changes which pods count towards a revision. This controller reads a pod's
-// injected istio.io/rev annotation as well as its injection labels, so it reacts to both.
 func TestPodWatchPredicate(t *testing.T) {
 	podwatch.Run(t, podWatchPredicate(), map[string]bool{
+		"pod referencing a revision is created": true,
+
 		// Metadata the platform writes over a pod lifecycle.
 		"the pod is bound to a node":                    false,
 		"CNI writes the pod-network annotation":         false,
@@ -1066,16 +1063,15 @@ func TestPodWatchPredicate(t *testing.T) {
 		"the prometheus.io/scrape annotation is added":  false,
 		"a container restarts":                          false,
 
-		// A pod stops counting towards its revision once it is terminal, so the move into a
-		// terminal phase has to wake us even though it is a status-only write.
+		// Terminal pods no longer count toward their revision, so entering a terminal
+		// phase must wake the controller despite being a status-only update.
 		"pod starts running": false,
 		"completed pod is recorded as failed (terminal state to terminal state)": false,
 		"injected pod completes":                  true,
 		"injected pod fails":                      true,
 		"pod with injection label only completes": true,
 
-		// This controller reads the injected annotation, so a pod carrying only that still
-		// counts, and still stops counting when it completes.
+		// Pods with only the injected annotation still count toward their revision until they complete.
 		"pod with injected annotation only completes": true,
 		"pod loses its injected annotation":           true,
 		"pod's injected annotation changes":           true,
@@ -1087,26 +1083,16 @@ func TestPodWatchPredicate(t *testing.T) {
 		"pod joins a revision":             true,
 		"pod loses all injection metadata": true,
 
-		// Pods outside the mesh cannot affect any revision. Their completions are status-only
-		// writes that the watch drops today, and must keep dropping.
+		// Ignore status-only completion updates from pods outside the mesh, as they never affect revisions.
 		"pod with no injection metadata completes":          false,
 		"pod with no injection metadata is bound to a node": false,
 		"istiod pod fails": false,
 
-		// Removals. A pod that had already stopped running does not count towards the
-		// revision, so taking it away cannot change InUse. CronJobs prune completed pods on
-		// every run, so admitting these would double the wake-ups for such a workload.
+		// Ignore removals of already-terminal pods; they no longer affect InUse (e.g., CronJob pruning).
 		"running pod is deleted":                                true,
 		"failed pod is deleted":                                 false,
 		"completed pod is deleted":                              false,
 		"completed pod is deleted but its final state was lost": true,
-	})
-
-	// Creates and deletes are not updates, so the scenarios above never produce them.
-	t.Run("pod is created", func(t *testing.T) {
-		g := NewWithT(t)
-		g.Expect(podWatchPredicate().Create(event.CreateEvent{Object: podwatch.InjectedPod()})).To(BeTrue(),
-			"a pod appearing may start counting towards a revision")
 	})
 }
 

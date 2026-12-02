@@ -12,14 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package podwatch provides the pod events a Pod watch has to make a decision about, so that
-// every controller watching pods is held to the same set of them.
-//
-// It deliberately carries no expectations. What a given watch should do with an event depends
-// on which signals its controller reads - the IstioRevision controller reads a pod's injected
-// istio.io/rev annotation as well as its injection labels, while the IstioRevisionTag
-// controller reads the labels only - so the expectations belong in each controller's own test,
-// where they serve as that watch's specification. Only the setup is shared.
+// Package podwatch defines the pod lifecycle events that Pod watch predicates must classify.
+// Controllers provide their own expected outcomes because different watches read different
+// pod signals, such as injected annotations versus injection labels.
 package podwatch
 
 import (
@@ -40,27 +35,27 @@ const (
 
 // Scenario is a pod event: the pod it concerns, and what happens to it.
 //
-// Exactly one of Update or Delete describes the event. Update makes it a change from the pod
-// Pod returns to the pod the function leaves behind; Delete makes it the removal of the pod
-// in the state Pod returns.
+// Exactly one of Create, Update, or Delete describes the event. Update makes it a change
+// from the pod Pod returns to the pod the function leaves behind; Create and Delete make it
+// the initial appearance or removal of the pod in the state Pod returns.
 type Scenario struct {
 	Pod    func() *corev1.Pod
 	Update func(pod *corev1.Pod)
 
-	// Delete makes this the removal of the pod rather than a change to it.
+	Create bool
 	Delete bool
+
 	// DeleteStateUnknown marks a removal the informer lost track of, where the pod reported
 	// is the last state it saw and may be out of date.
 	DeleteStateUnknown bool
 }
 
 // InjectedPod is a running workload pod that references a revision both by injected annotation
-// by label, and carries the kind of finalizer a Job pod has.
+// and by label.
 func InjectedPod() *corev1.Pod {
 	return &corev1.Pod{
-		Name:       "workload",
-		Namespace:  "bookinfo",
-		Finalizers: []string{"batch.kubernetes.io/job-tracking"},
+		Name:      "workload",
+		Namespace: "bookinfo",
 		Labels: map[string]string{
 			"app":         "workload",
 			istioRevLabel: revision,
@@ -89,7 +84,6 @@ func LabeledPod() *corev1.Pod {
 	return pod
 }
 
-// PlainPod carries no injection metadata at all. Most pods on a cluster look like this.
 func PlainPod() *corev1.Pod {
 	return &corev1.Pod{
 		Name:      "ci-job",
@@ -102,9 +96,6 @@ func PlainPod() *corev1.Pod {
 	}
 }
 
-// IstiodPod is a control plane pod. It carries an istio.io/rev label like a mesh workload,
-// but disables injection, so it references no revision. Any pod can be marked Failed when its
-// node is lost or shut down.
 func IstiodPod() *corev1.Pod {
 	return &corev1.Pod{
 		Name:      "istiod-my-rev-7d4b8c9f5-abcde",
@@ -118,7 +109,6 @@ func IstiodPod() *corev1.Pod {
 	}
 }
 
-// terminalPod is an injected workload pod that has stopped running.
 func terminalPod(phase corev1.PodPhase) func() *corev1.Pod {
 	return func() *corev1.Pod {
 		pod := InjectedPod()
@@ -127,13 +117,13 @@ func terminalPod(phase corev1.PodPhase) func() *corev1.Pod {
 	}
 }
 
-// Scenarios returns every pod event a Pod watch has to make a decision about, keyed by name.
-//
-// The first group is the metadata the platform writes over a normal pod lifecycle, which is
-// what makes an unfiltered Pod watch expensive. The rest are the events that may genuinely
-// matter: phase transitions, edits to injection metadata, and pods outside the mesh.
 func Scenarios() map[string]Scenario {
 	return map[string]Scenario{
+		"pod referencing a revision is created": {
+			Pod:    InjectedPod,
+			Create: true,
+		},
+
 		// platform-driven metadata writes
 		"the pod is bound to a node": {
 			Pod:    InjectedPod,
@@ -152,7 +142,11 @@ func Scenarios() map[string]Scenario {
 			},
 		},
 		"job controller removes its tracking finalizer": {
-			Pod:    InjectedPod,
+			Pod: func() *corev1.Pod {
+				pod := InjectedPod()
+				pod.Finalizers = []string{"batch.kubernetes.io/job-tracking"}
+				return pod
+			},
 			Update: func(pod *corev1.Pod) { pod.Finalizers = nil },
 		},
 		"pod is marked for deletion": {
@@ -289,11 +283,6 @@ func Scenarios() map[string]Scenario {
 	}
 }
 
-// Run asserts pred against every scenario, using the outcome expected declares for it.
-//
-// It fails if expected omits a scenario or names one that does not exist, so a scenario added
-// here forces every watch using it to state what it does about that event, rather than
-// silently inheriting someone else's answer.
 func Run(t *testing.T, pred predicate.Predicate, expected map[string]bool) {
 	t.Helper()
 	scenarios := Scenarios()
@@ -322,6 +311,8 @@ func Run(t *testing.T, pred predicate.Predicate, expected map[string]bool) {
 
 			var got bool
 			switch {
+			case scenario.Create:
+				got = pred.Create(event.CreateEvent{Object: scenario.Pod()})
 			case scenario.Delete:
 				got = pred.Delete(event.DeleteEvent{
 					Object:             scenario.Pod(),
