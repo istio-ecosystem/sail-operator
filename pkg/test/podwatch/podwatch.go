@@ -50,8 +50,6 @@ type Scenario struct {
 	DeleteStateUnknown bool
 }
 
-// InjectedPod is a running workload pod that references a revision both by injected annotation
-// and by label.
 func InjectedPod() *corev1.Pod {
 	return &corev1.Pod{
 		Name:      "workload",
@@ -68,16 +66,12 @@ func InjectedPod() *corev1.Pod {
 	}
 }
 
-// AnnotatedPod references a revision by injected annotation only, which is how the sidecar
-// injector leaves a pod whose namespace opted it in.
 func AnnotatedPod() *corev1.Pod {
 	pod := InjectedPod()
 	delete(pod.Labels, istioRevLabel)
 	return pod
 }
 
-// LabeledPod references a revision by injection label only, with no injected annotation: a pod the
-// injector never saw, or an ambient workload.
 func LabeledPod() *corev1.Pod {
 	pod := InjectedPod()
 	pod.Annotations = map[string]string{}
