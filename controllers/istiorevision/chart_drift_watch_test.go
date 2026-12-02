@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/istio-ecosystem/sail-operator/pkg/chartdrift"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -174,7 +175,7 @@ func TestDriftMarkingHandler(t *testing.T) {
 				q.Add(reconcile.Request{NamespacedName: client.ObjectKey{Name: "rev-b"}})
 			},
 		}
-		h := newDriftMarkingHandler(delegate, func(name string) { *marked = append(*marked, name) })
+		h := chartdrift.NewMarkingHandler(delegate, func(name string) { *marked = append(*marked, name) })
 		q := &recordingQueue{}
 
 		h.Delete(context.Background(), event.DeleteEvent{Object: istiod(nil)}, q)
@@ -202,7 +203,7 @@ func newRecordingHandler() (*[]string, *recordingQueue) {
 		},
 	}
 	q := &recordingQueue{}
-	q.handler = newDriftMarkingHandler(delegate, func(name string) { *marked = append(*marked, name) })
+	q.handler = chartdrift.NewMarkingHandler(delegate, func(name string) { *marked = append(*marked, name) })
 	return marked, q
 }
 

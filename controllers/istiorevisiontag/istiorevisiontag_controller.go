@@ -19,9 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"time"
 
 	"github.com/go-logr/logr"
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartdrift"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
 	"github.com/istio-ecosystem/sail-operator/pkg/enqueuelogger"
@@ -55,15 +58,22 @@ type Reconciler struct {
 	client.Client
 	Scheme       *runtime.Scheme
 	Config       config.ReconcilerConfig
-	ChartManager *helm.ChartManager
+	ChartManager helm.ChartReconciler
+
+	// chartState decides whether a reconciliation has to render and apply the Helm charts.
+	chartState *chartstate.StateStore
+	// chartFingerprints hashes the chart directories shipped in the operator image.
+	chartFingerprints *chartstate.FingerprintCache
 }
 
-func NewReconciler(reconcilerCfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager *helm.ChartManager) *Reconciler {
+func NewReconciler(reconcilerCfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager helm.ChartReconciler) *Reconciler {
 	return &Reconciler{
-		Client:       client,
-		Scheme:       scheme,
-		Config:       reconcilerCfg,
-		ChartManager: chartManager,
+		Client:            client,
+		Scheme:            scheme,
+		Config:            reconcilerCfg,
+		ChartManager:      chartManager,
+		chartState:        chartstate.NewStateStore(chartstate.DefaultBackstopInterval),
+		chartFingerprints: chartstate.NewFingerprintCache(reconcilerCfg.ResourceFS),
 	}
 }
 
@@ -75,42 +85,56 @@ func NewReconciler(reconcilerCfg config.ReconcilerConfig, client client.Client, 
 func (r *Reconciler) Reconcile(ctx context.Context, tag *v1.IstioRevisionTag) (ctrl.Result, error) {
 	log := logf.FromContext(ctx).WithValues("IstioRevisionTag", tag.Name)
 
-	rev, reconcileErr := r.doReconcile(ctx, tag)
+	rev, result, reconcileErr := r.doReconcile(ctx, tag)
 
 	log.Info("Reconciliation done. Updating status.")
 	statusErr := r.updateStatus(ctx, tag, rev, reconcileErr)
 
-	return ctrl.Result{}, errors.Join(reconcileErr, statusErr)
+	return result, errors.Join(reconcileErr, statusErr)
 }
 
-func (r *Reconciler) doReconcile(ctx context.Context, tag *v1.IstioRevisionTag) (*v1.IstioRevision, error) {
+func (r *Reconciler) doReconcile(ctx context.Context, tag *v1.IstioRevisionTag) (*v1.IstioRevision, ctrl.Result, error) {
 	log := logf.FromContext(ctx).WithValues("IstioRevisionTag", tag.Name)
 	if err := r.validate(ctx, tag); err != nil {
-		return nil, err
+		return nil, ctrl.Result{}, err
 	}
 
 	log.Info("Retrieving referenced IstioRevision for IstioRevisionTag")
 	rev, err := revision.GetIstioRevisionFromTargetReference(ctx, r.Client, tag.Spec.TargetRef)
 	if rev == nil || err != nil {
-		return nil, err
+		return nil, ctrl.Result{}, err
 	}
 
 	if revision.IsUsingRemoteControlPlane(rev) {
-		return nil, reconciler.NewValidationError("IstioRevisionTag cannot reference a remote IstioRevision")
+		return nil, ctrl.Result{}, reconciler.NewValidationError("IstioRevisionTag cannot reference a remote IstioRevision")
 	}
 
 	// if the IstioRevision's namespace changes, we need to completely reinstall the tag
 	if tag.Status.IstiodNamespace != "" && tag.Status.IstiodNamespace != rev.Spec.Namespace {
 		if err := r.uninstallHelmCharts(ctx, tag); err != nil {
-			return nil, err
+			return nil, ctrl.Result{}, err
 		}
 	}
 
-	log.Info("Installing Helm chart")
-	return rev, r.installHelmCharts(ctx, tag, rev)
+	decision, err := r.decideChartApply(ctx, tag, rev)
+	if err != nil {
+		return nil, ctrl.Result{}, err
+	}
+	if !decision.Apply {
+		log.V(2).Info("Skipping Helm chart installation; no change since last apply")
+		return rev, ctrl.Result{RequeueAfter: decision.RequeueAfter}, nil
+	}
+
+	log.Info("Installing Helm chart", "reason", decision.Reason)
+	if err := r.installHelmCharts(ctx, tag, rev); err != nil {
+		return nil, ctrl.Result{}, err
+	}
+	r.chartState.RecordSuccess(decision, time.Now())
+	return rev, ctrl.Result{RequeueAfter: chartstate.DefaultBackstopInterval}, nil
 }
 
 func (r *Reconciler) Finalize(ctx context.Context, tag *v1.IstioRevisionTag) error {
+	r.chartState.Forget(tag.Name)
 	return r.uninstallHelmCharts(ctx, tag)
 }
 
@@ -155,12 +179,12 @@ func (r *Reconciler) installHelmCharts(ctx context.Context, tag *v1.IstioRevisio
 		BlockOwnerDeletion: new(true),
 	}
 
-	values := helm.FromValues(rev.Spec.Values)
-	if err := values.SetStringSlice("revisionTags", []string{tag.Name}); err != nil {
+	values, err := valuesForTag(tag, rev)
+	if err != nil {
 		return err
 	}
 
-	_, err := r.ChartManager.UpgradeOrInstallChart(ctx, r.Config.ResourceFS, r.getChartPath(rev, revisionTagsChartName),
+	_, err = r.ChartManager.UpgradeOrInstallChart(ctx, r.Config.ResourceFS, r.getChartPath(rev, revisionTagsChartName),
 		values, rev.Spec.Namespace, getReleaseName(tag, revisionTagsChartName), &ownerReference)
 	if err != nil {
 		return fmt.Errorf("failed to install/update Helm chart %q: %w", revisionTagsChartName, err)
@@ -176,6 +200,101 @@ func (r *Reconciler) installHelmCharts(ctx context.Context, tag *v1.IstioRevisio
 		}
 	}
 	return nil
+}
+
+type chartRenderInputs struct {
+	TagName           string         `json:"tagName"`
+	RevisionName      string         `json:"revisionName"`
+	Version           string         `json:"version"`
+	Namespace         string         `json:"namespace"`
+	OperatorNamespace string         `json:"operatorNamespace"`
+	Values            map[string]any `json:"values"`
+	ChartFingerprint  string         `json:"chartFingerprint"`
+}
+
+func chartRenderInputsForTag(cfg config.ReconcilerConfig, tag *v1.IstioRevisionTag, rev *v1.IstioRevision, chartFingerprint string) (chartRenderInputs, error) {
+	values, err := valuesForTag(tag, rev)
+	if err != nil {
+		return chartRenderInputs{}, err
+	}
+
+	return chartRenderInputs{
+		TagName:           tag.Name,
+		RevisionName:      rev.Name,
+		Version:           rev.Spec.Version,
+		Namespace:         rev.Spec.Namespace,
+		OperatorNamespace: cfg.OperatorNamespace,
+		Values:            values,
+		ChartFingerprint:  chartFingerprint,
+	}, nil
+}
+
+func valuesForTag(tag *v1.IstioRevisionTag, rev *v1.IstioRevision) (helm.Values, error) {
+	values := helm.FromValues(rev.Spec.Values)
+	if values == nil {
+		values = helm.Values{}
+	}
+	if err := values.SetStringSlice("revisionTags", []string{tag.Name}); err != nil {
+		return nil, err
+	}
+	if tag.Name == v1.DefaultRevisionTag {
+		if err := values.Set("defaultRevision", rev.Name); err != nil {
+			return nil, err
+		}
+	}
+	return values, nil
+}
+
+func chartPathsForTag(rev *v1.IstioRevision, tag *v1.IstioRevisionTag) []string {
+	paths := []string{path.Join(rev.Spec.Version, "charts", revisionTagsChartName)}
+	if tag.Name == v1.DefaultRevisionTag {
+		paths = append(paths, path.Join(rev.Spec.Version, "charts", constants.BaseChartName))
+	}
+	return paths
+}
+
+func releasesForTag(operatorNamespace string, tag *v1.IstioRevisionTag, rev *v1.IstioRevision) []chartstate.Release {
+	releases := []chartstate.Release{{
+		Namespace: rev.Spec.Namespace,
+		Name:      getReleaseName(tag, revisionTagsChartName),
+	}}
+	if tag.Name == v1.DefaultRevisionTag {
+		releases = append(releases, chartstate.Release{
+			Namespace: operatorNamespace,
+			Name:      getReleaseName(tag, constants.BaseChartName),
+		})
+	}
+	return releases
+}
+
+func (r *Reconciler) decideChartApply(ctx context.Context, tag *v1.IstioRevisionTag, rev *v1.IstioRevision) (chartstate.Decision, error) {
+	fingerprint, err := r.chartFingerprints.Fingerprint(chartPathsForTag(rev, tag))
+	if err != nil {
+		return chartstate.Decision{}, err
+	}
+
+	inputs, err := chartRenderInputsForTag(r.Config, tag, rev, fingerprint)
+	if err != nil {
+		return chartstate.Decision{}, err
+	}
+	inputHash, err := chartstate.HashInputs(inputs)
+	if err != nil {
+		return chartstate.Decision{}, fmt.Errorf("failed to hash chart inputs: %w", err)
+	}
+
+	decision := r.chartState.Decide(time.Now(), tag.Name, inputHash)
+	if decision.Apply {
+		return decision, nil
+	}
+
+	reason, err := chartstate.ReleaseApplyReason(ctx, r.ChartManager, releasesForTag(r.Config.OperatorNamespace, tag, rev))
+	if err != nil {
+		return chartstate.Decision{}, err
+	}
+	if reason != chartstate.ReasonNone {
+		return decision.ApplyFor(reason), nil
+	}
+	return decision, nil
 }
 
 func getReleaseName(tag *v1.IstioRevisionTag, chartName string) string {
@@ -206,8 +325,12 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	mainObjectHandler := wrapEventHandler(logger, &handler.EnqueueRequestForObject{})
 
 	// ownedResourceHandler handles resources that are owned by the IstioRevisionTag CR
-	ownedResourceHandler := wrapEventHandler(
-		logger, handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevisionTag{}, handler.OnlyControllerOwner()))
+	// These are the resources the Helm charts create, so besides enqueueing the owning tag,
+	// an event here is the signal that the charts have to be applied again to repair
+	// whatever changed.
+	ownedResourceHandler := chartdrift.NewMarkingHandler(
+		wrapEventHandler(logger, handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevisionTag{}, handler.OnlyControllerOwner())),
+		r.chartState.MarkDirty)
 
 	// operatorResourcesHandler handles watch events from operator CRDs Istio and IstioRevision
 	operatorResourcesHandler := wrapEventHandler(logger, handler.EnqueueRequestsFromMapFunc(r.mapOperatorResourceToReconcileRequest))

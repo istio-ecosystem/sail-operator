@@ -16,15 +16,23 @@ package istiorevisiontag
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
+	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"github.com/istio-ecosystem/sail-operator/pkg/scheme"
 	. "github.com/onsi/gomega"
+	"helm.sh/helm/v4/pkg/release"
+	releasecommon "helm.sh/helm/v4/pkg/release/common"
+	releasev1 "helm.sh/helm/v4/pkg/release/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -409,7 +417,7 @@ func TestValidation(t *testing.T) {
 			r := NewReconciler(cfg, cl, scheme.Scheme, nil)
 
 			ctx := context.TODO()
-			_, err := r.doReconcile(ctx, tc.tag)
+			_, _, err := r.doReconcile(ctx, tc.tag)
 			if tc.expectedErrMessage != "" {
 				g.Expect(err).To(HaveOccurred())
 				g.Expect(err.Error()).To(ContainSubstring(tc.expectedErrMessage))
@@ -418,4 +426,150 @@ func TestValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestReconcileChartApply covers the decision the reconciler takes about the Helm charts.
+func TestReconcileChartApply(t *testing.T) {
+	const version = "v1.31.4"
+
+	newTestReconciler := func() (*Reconciler, *v1.IstioRevisionTag, *countingChartReconciler) {
+		rev := &v1.IstioRevision{
+			ObjectMeta: metav1.ObjectMeta{Name: revName},
+			Spec: v1.IstioRevisionSpec{
+				Version:   version,
+				Namespace: "istio-system",
+			},
+		}
+		tag := &v1.IstioRevisionTag{
+			ObjectMeta: metav1.ObjectMeta{Name: "default"},
+			Spec: v1.IstioRevisionTagSpec{
+				TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: revName},
+			},
+		}
+		cfg := config.ReconcilerConfig{
+			ResourceFS: fstest.MapFS{
+				version + "/charts/revisiontags/Chart.yaml": &fstest.MapFile{Data: []byte("name: revisiontags\n")},
+				version + "/charts/base/Chart.yaml":         &fstest.MapFile{Data: []byte("name: base\n")},
+			},
+			Platform:                config.PlatformKubernetes,
+			MaxConcurrentReconciles: 1,
+		}
+		cl := fake.NewClientBuilder().
+			WithScheme(scheme.Scheme).
+			WithStatusSubresource(&v1.IstioRevisionTag{}).
+			WithObjects(rev, tag, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "istio-system"}}).
+			Build()
+		chartManager := newCountingChartReconciler()
+		return NewReconciler(cfg, cl, scheme.Scheme, chartManager), tag, chartManager
+	}
+
+	t.Run("installs on the first reconciliation", func(t *testing.T) {
+		g := NewWithT(t)
+		r, tag, chartManager := newTestReconciler()
+
+		result, err := r.Reconcile(context.TODO(), tag)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(Equal(2), "revisiontags and base charts")
+		g.Expect(result.RequeueAfter).To(Equal(chartstate.DefaultBackstopInterval))
+	})
+
+	t.Run("does not install again when nothing changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, tag, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), tag)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		result, err := r.Reconcile(context.TODO(), tag)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(Equal(installs))
+		g.Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+	})
+
+	t.Run("installs again when a chart-owned resource changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, tag, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), tag)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		r.chartState.MarkDirty(tag.Name)
+		_, err = r.Reconcile(context.TODO(), tag)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	t.Run("retries after a failed install", func(t *testing.T) {
+		g := NewWithT(t)
+		r, tag, chartManager := newTestReconciler()
+		chartManager.err = errors.New("apiserver is down")
+
+		_, err := r.Reconcile(context.TODO(), tag)
+		g.Expect(err).To(HaveOccurred())
+		installs := chartManager.installs
+
+		chartManager.err = nil
+		_, err = r.Reconcile(context.TODO(), tag)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	t.Run("reinstalls a missing release", func(t *testing.T) {
+		g := NewWithT(t)
+		r, tag, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), tag)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+		chartManager.releases = map[string]bool{}
+
+		_, err = r.Reconcile(context.TODO(), tag)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+}
+
+type countingChartReconciler struct {
+	installs int
+	err      error
+	status   releasecommon.Status
+	releases map[string]bool
+}
+
+func newCountingChartReconciler() *countingChartReconciler {
+	return &countingChartReconciler{status: releasecommon.StatusDeployed, releases: map[string]bool{}}
+}
+
+func (c *countingChartReconciler) UpgradeOrInstallChart(
+	_ context.Context, _ fs.FS, _ string, _ helm.Values, namespace, releaseName string, _ *metav1.OwnerReference,
+) (release.Releaser, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
+	c.installs++
+	c.releases[namespace+"/"+releaseName] = true
+	return c.release(), nil
+}
+
+func (c *countingChartReconciler) UninstallChart(_ context.Context, releaseName, namespace string) (*release.UninstallReleaseResponse, error) {
+	delete(c.releases, namespace+"/"+releaseName)
+	return &release.UninstallReleaseResponse{}, nil
+}
+
+func (c *countingChartReconciler) GetRelease(_ context.Context, namespace, releaseName string) (release.Releaser, error) {
+	if !c.releases[namespace+"/"+releaseName] {
+		return nil, nil
+	}
+	return c.release(), nil
+}
+
+func (c *countingChartReconciler) release() *releasev1.Release {
+	return &releasev1.Release{Info: &releasev1.Info{Status: c.status}}
 }

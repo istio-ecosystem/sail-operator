@@ -25,6 +25,7 @@ import (
 	"testing/fstest"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
 	"github.com/istio-ecosystem/sail-operator/pkg/helm"
@@ -1211,7 +1212,7 @@ func TestReconcileChartApply(t *testing.T) {
 		g.Expect(chartManager.installs).To(Equal(2), "istiod and base charts")
 		// Without this the backstop would never fire for a revision that nothing ever
 		// touches again.
-		g.Expect(result.RequeueAfter).To(Equal(DefaultChartBackstopInterval))
+		g.Expect(result.RequeueAfter).To(Equal(chartstate.DefaultBackstopInterval))
 	})
 
 	t.Run("does not install again when nothing changed", func(t *testing.T) {
@@ -1230,7 +1231,7 @@ func TestReconcileChartApply(t *testing.T) {
 		g.Expect(err).NotTo(HaveOccurred())
 		g.Expect(chartManager.installs).To(Equal(installs), "an unchanged reconciliation must not render or apply the charts")
 		g.Expect(result.RequeueAfter).To(BeNumerically(">", 0), "the backstop must stay scheduled")
-		g.Expect(result.RequeueAfter).To(BeNumerically("<=", DefaultChartBackstopInterval))
+		g.Expect(result.RequeueAfter).To(BeNumerically("<=", chartstate.DefaultBackstopInterval))
 	})
 
 	t.Run("installs again when the spec changed", func(t *testing.T) {
@@ -1323,7 +1324,7 @@ func TestReconcileChartApply(t *testing.T) {
 	t.Run("reports an unreadable chart rather than skipping it", func(t *testing.T) {
 		g := NewWithT(t)
 		r, rev, _ := newTestReconciler()
-		r.chartFingerprints = newChartFingerprintCache(fstest.MapFS{})
+		r.chartFingerprints = chartstate.NewFingerprintCache(fstest.MapFS{})
 
 		_, err := r.Reconcile(context.TODO(), rev)
 

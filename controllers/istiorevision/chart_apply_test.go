@@ -21,13 +21,14 @@ import (
 	"time"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestHashChartInputs(t *testing.T) {
-	base := ChartRenderInputs{
+	base := chartRenderInputs{
 		Version:          "v1.31.4",
 		Namespace:        "istio-system",
 		Profile:          "default",
@@ -46,18 +47,18 @@ func TestHashChartInputs(t *testing.T) {
 	})
 
 	// Every field is an input to the render, so changing any one of them has to be visible
-	// in the hash. A field added to ChartRenderInputs without a case here is a field whose
+	// in the hash. A field added to chartRenderInputs without a case here is a field whose
 	// change the operator would not notice until the backstop fires.
-	changes := map[string]func(ChartRenderInputs) ChartRenderInputs{
-		"version":            func(in ChartRenderInputs) ChartRenderInputs { in.Version = "v1.31.3"; return in },
-		"namespace":          func(in ChartRenderInputs) ChartRenderInputs { in.Namespace = "istio-system-2"; return in },
-		"operator namespace": func(in ChartRenderInputs) ChartRenderInputs { in.OperatorNamespace = "other"; return in },
-		"profile":            func(in ChartRenderInputs) ChartRenderInputs { in.Profile = "demo"; return in },
-		"platform":           func(in ChartRenderInputs) ChartRenderInputs { in.Platform = "openshift"; return in },
-		"OCP version":        func(in ChartRenderInputs) ChartRenderInputs { in.OCPVersion = "4.17"; return in },
-		"chart fingerprint":  func(in ChartRenderInputs) ChartRenderInputs { in.ChartFingerprint = "chart-v2"; return in },
-		"revision name":      func(in ChartRenderInputs) ChartRenderInputs { in.RevisionName = "v1-31-4"; return in },
-		"values": func(in ChartRenderInputs) ChartRenderInputs {
+	changes := map[string]func(chartRenderInputs) chartRenderInputs{
+		"version":            func(in chartRenderInputs) chartRenderInputs { in.Version = "v1.31.3"; return in },
+		"namespace":          func(in chartRenderInputs) chartRenderInputs { in.Namespace = "istio-system-2"; return in },
+		"operator namespace": func(in chartRenderInputs) chartRenderInputs { in.OperatorNamespace = "other"; return in },
+		"profile":            func(in chartRenderInputs) chartRenderInputs { in.Profile = "demo"; return in },
+		"platform":           func(in chartRenderInputs) chartRenderInputs { in.Platform = "openshift"; return in },
+		"OCP version":        func(in chartRenderInputs) chartRenderInputs { in.OCPVersion = "4.17"; return in },
+		"chart fingerprint":  func(in chartRenderInputs) chartRenderInputs { in.ChartFingerprint = "chart-v2"; return in },
+		"revision name":      func(in chartRenderInputs) chartRenderInputs { in.RevisionName = "v1-31-4"; return in },
+		"values": func(in chartRenderInputs) chartRenderInputs {
 			in.Values = map[string]any{"global": map[string]any{"istioNamespace": "istio-system-2"}}
 			return in
 		},
@@ -90,7 +91,7 @@ func TestChartRenderInputsForRevision(t *testing.T) {
 		},
 	}
 
-	inputs := ChartRenderInputsForRevision(cfg, rev, "v1.31.4", "fingerprint")
+	inputs := chartRenderInputsForRevision(cfg, rev, "v1.31.4", "fingerprint")
 
 	g.Expect(inputs.Version).To(Equal("v1.31.4"))
 	g.Expect(inputs.Namespace).To(Equal("istio-system"))
@@ -126,9 +127,9 @@ func TestChartFingerprintCache(t *testing.T) {
 
 	t.Run("hashes chart content", func(t *testing.T) {
 		g := NewWithT(t)
-		before, err := newChartFingerprintCache(newFS("replicas: 1\n")).fingerprint(paths)
+		before, err := chartstate.NewFingerprintCache(newFS("replicas: 1\n")).Fingerprint(paths)
 		g.Expect(err).NotTo(HaveOccurred())
-		after, err := newChartFingerprintCache(newFS("replicas: 2\n")).fingerprint(paths)
+		after, err := chartstate.NewFingerprintCache(newFS("replicas: 2\n")).Fingerprint(paths)
 		g.Expect(err).NotTo(HaveOccurred())
 
 		// An operator upgrade that ships changed charts must be noticed even though no
@@ -138,10 +139,10 @@ func TestChartFingerprintCache(t *testing.T) {
 
 	t.Run("distinguishes versions", func(t *testing.T) {
 		g := NewWithT(t)
-		cache := newChartFingerprintCache(newFS("replicas: 1\n"))
-		v4, err := cache.fingerprint([]string{"v1.31.4/charts/istiod"})
+		cache := chartstate.NewFingerprintCache(newFS("replicas: 1\n"))
+		v4, err := cache.Fingerprint([]string{"v1.31.4/charts/istiod"})
 		g.Expect(err).NotTo(HaveOccurred())
-		v3, err := cache.fingerprint([]string{"v1.31.3/charts/istiod"})
+		v3, err := cache.Fingerprint([]string{"v1.31.3/charts/istiod"})
 		g.Expect(err).NotTo(HaveOccurred())
 		g.Expect(v4).NotTo(Equal(v3))
 	})
@@ -150,7 +151,7 @@ func TestChartFingerprintCache(t *testing.T) {
 		g := NewWithT(t)
 		// Silently returning a constant here would make the operator stop noticing chart
 		// changes for the version altogether, so this must be an error.
-		_, err := newChartFingerprintCache(newFS("replicas: 1\n")).fingerprint([]string{"v9.9.9/charts/istiod"})
+		_, err := chartstate.NewFingerprintCache(newFS("replicas: 1\n")).Fingerprint([]string{"v9.9.9/charts/istiod"})
 		g.Expect(err).To(HaveOccurred())
 		g.Expect(err.Error()).To(ContainSubstring("v9.9.9/charts/istiod"))
 	})
@@ -158,14 +159,14 @@ func TestChartFingerprintCache(t *testing.T) {
 	t.Run("caches per path", func(t *testing.T) {
 		g := NewWithT(t)
 		fsys := &countingFS{MapFS: newFS("replicas: 1\n")}
-		cache := newChartFingerprintCache(fsys)
+		cache := chartstate.NewFingerprintCache(fsys)
 
-		first, err := cache.fingerprint(paths)
+		first, err := cache.Fingerprint(paths)
 		g.Expect(err).NotTo(HaveOccurred())
 		reads := fsys.reads
 		g.Expect(reads).To(BeNumerically(">", 0))
 
-		second, err := cache.fingerprint(paths)
+		second, err := cache.Fingerprint(paths)
 		g.Expect(err).NotTo(HaveOccurred())
 
 		g.Expect(second).To(Equal(first))
@@ -183,17 +184,17 @@ func TestChartStateStore(t *testing.T) {
 	backstop := time.Hour
 
 	// applied returns a store that has just completed a successful apply of hash at now.
-	applied := func(hash string) *chartStateStore {
-		s := newChartStateStore(backstop)
+	applied := func(hash string) *chartstate.StateStore {
+		s := chartstate.NewStateStore(backstop)
 		s.RecordSuccess(s.Decide(now, rev, hash), now)
 		return s
 	}
 
 	t.Run("applies on the first reconciliation", func(t *testing.T) {
 		g := NewWithT(t)
-		d := newChartStateStore(backstop).Decide(now, rev, "hash-1")
+		d := chartstate.NewStateStore(backstop).Decide(now, rev, "hash-1")
 		g.Expect(d.Apply).To(BeTrue())
-		g.Expect(d.Reason).To(Equal(ChartApplyReasonInitial))
+		g.Expect(d.Reason).To(Equal(chartstate.ReasonInitial))
 	})
 
 	t.Run("does not apply when nothing changed", func(t *testing.T) {
@@ -202,14 +203,14 @@ func TestChartStateStore(t *testing.T) {
 		// cannot have changed the charts does no Helm work.
 		d := applied("hash-1").Decide(now.Add(time.Minute), rev, "hash-1")
 		g.Expect(d.Apply).To(BeFalse())
-		g.Expect(d.Reason).To(Equal(ChartApplyReasonNone))
+		g.Expect(d.Reason).To(Equal(chartstate.ReasonNone))
 	})
 
 	t.Run("applies when the inputs changed", func(t *testing.T) {
 		g := NewWithT(t)
 		d := applied("hash-1").Decide(now.Add(time.Minute), rev, "hash-2")
 		g.Expect(d.Apply).To(BeTrue())
-		g.Expect(d.Reason).To(Equal(ChartApplyReasonInputChanged))
+		g.Expect(d.Reason).To(Equal(chartstate.ReasonInputChanged))
 	})
 
 	t.Run("applies when a chart-owned resource changed", func(t *testing.T) {
@@ -218,7 +219,7 @@ func TestChartStateStore(t *testing.T) {
 		s.MarkDirty(rev)
 		d := s.Decide(now.Add(time.Minute), rev, "hash-1")
 		g.Expect(d.Apply).To(BeTrue())
-		g.Expect(d.Reason).To(Equal(ChartApplyReasonDriftDetected))
+		g.Expect(d.Reason).To(Equal(chartstate.ReasonDriftDetected))
 	})
 
 	t.Run("stops applying once the drift is repaired", func(t *testing.T) {
@@ -251,7 +252,7 @@ func TestChartStateStore(t *testing.T) {
 
 		retry := s.Decide(now.Add(2*time.Minute), rev, "hash-1")
 		g.Expect(retry.Apply).To(BeTrue())
-		g.Expect(retry.Reason).To(Equal(ChartApplyReasonDriftDetected))
+		g.Expect(retry.Reason).To(Equal(chartstate.ReasonDriftDetected))
 	})
 
 	t.Run("does not swallow drift that arrives during an apply", func(t *testing.T) {
@@ -269,14 +270,14 @@ func TestChartStateStore(t *testing.T) {
 
 		next := s.Decide(now.Add(3*time.Minute), rev, "hash-1")
 		g.Expect(next.Apply).To(BeTrue())
-		g.Expect(next.Reason).To(Equal(ChartApplyReasonDriftDetected))
+		g.Expect(next.Reason).To(Equal(chartstate.ReasonDriftDetected))
 	})
 
 	t.Run("applies when the backstop is due", func(t *testing.T) {
 		g := NewWithT(t)
 		d := applied("hash-1").Decide(now.Add(backstop), rev, "hash-1")
 		g.Expect(d.Apply).To(BeTrue())
-		g.Expect(d.Reason).To(Equal(ChartApplyReasonBackstopDue))
+		g.Expect(d.Reason).To(Equal(chartstate.ReasonBackstopDue))
 	})
 
 	t.Run("requeues for the remainder of the backstop", func(t *testing.T) {
@@ -299,12 +300,12 @@ func TestChartStateStore(t *testing.T) {
 
 		d := s.Decide(now.Add(time.Minute), rev, "hash-1")
 		g.Expect(d.Apply).To(BeTrue())
-		g.Expect(d.Reason).To(Equal(ChartApplyReasonInitial))
+		g.Expect(d.Reason).To(Equal(chartstate.ReasonInitial))
 	})
 }
 
-func mustHash(g Gomega, inputs ChartRenderInputs) string {
-	hash, err := HashChartInputs(inputs)
+func mustHash(g Gomega, inputs chartRenderInputs) string {
+	hash, err := chartstate.HashInputs(inputs)
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(hash).NotTo(BeEmpty())
 	return hash
