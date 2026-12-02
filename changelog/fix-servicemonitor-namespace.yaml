@@ -1,0 +1,9 @@
+category: fixed
+title: Fix operator metrics scraping when installed outside openshift-operators
+description: |
+  The ServiceMonitor shipped in the OLM bundle hard-coded the metrics Service's
+  namespace in its TLS server name, so Prometheus rejected the operator's
+  serving certificate when the operator was installed in any other namespace.
+  The scrape address is now derived from Kubernetes discovery metadata, and the
+  CA is read from a ConfigMap populated by the OpenShift service CA operator.
+issueLink: https://github.com/istio-ecosystem/sail-operator/issues/2591
