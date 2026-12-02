@@ -4,7 +4,7 @@ _internal_defaults_do_not_set:
   # Hub to pull from. Image will be `Hub/Image:Tag-Variant`
   hub: registry.istio.io/testing
   # Tag to pull from. Image will be `Hub/Image:Tag-Variant`
-  tag: 1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619
+  tag: 1.33.0-alpha.1f920d13ca7139b8948c082d532089db209a3b41
   # Variant to pull. Options are "debug" or "distroless". Unset will use the default for the given version.
   variant: ""
 
@@ -74,7 +74,7 @@ _internal_defaults_do_not_set:
   # Certificate Revocation List (CRL) support for plugged-in CAs.
   # When enabled, ztunnel will check certificates against the CRL
   peerCaCrl:
-    enabled: false
+    enabled: true
 
   # List of secret names to add to the service account as image pull secrets
   imagePullSecrets: []

@@ -1,4 +1,4 @@
-FROM registry.access.redhat.com/ubi10/ubi@sha256:ac0dfc55048609de3659a310b79205c0252588a85e0e43cf5a39d4a59bee7a40 AS packager
+FROM registry.access.redhat.com/ubi10/ubi@sha256:bc438ecdd7990b290f981020d3b013ce9e6b632860284355ff6d4cf80f91677c AS packager
 ARG TARGETOS TARGETARCH
 
 RUN dnf -y --setopt=install_weak_deps=0 --nodocs \

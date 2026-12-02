@@ -1,5 +1,5 @@
 apiVersion: v2
-appVersion: 1.33.0-alpha.395d811050464641c24ab46e8212b593a9f17619
+appVersion: 1.33.0-alpha.1f920d13ca7139b8948c082d532089db209a3b41
 description: Helm chart for istio revision tags
 name: revisiontags
 sources:
