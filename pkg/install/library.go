@@ -203,6 +203,8 @@ func validateCRDOwnershipLabel(key, value string) error {
 // resources (typically from resources/ directory or FromDirectory()).
 // The crdFS should contain CRD YAML files (typically from chart/crds/).
 func New(kubeConfig *rest.Config, resourceFS, crdFS fs.FS, opts ...LibraryOption) (*Library, error) {
+	InitDefaultImageDigests()
+
 	o := libraryOptions{
 		qps:                    defaultQPS,
 		burst:                  defaultBurst,
