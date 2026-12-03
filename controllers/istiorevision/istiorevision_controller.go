@@ -67,9 +67,7 @@ type Reconciler struct {
 	Scheme       *runtime.Scheme
 	ChartManager helm.ChartReconciler
 
-	// chartState decides whether a reconciliation has to render and apply the Helm charts.
-	chartState *chartstate.StateStore
-	// chartFingerprints hashes the chart directories shipped in the operator image.
+	chartState        *chartstate.StateStore
 	chartFingerprints *chartstate.FingerprintCache
 }
 
@@ -162,11 +160,6 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ct
 	return ctrl.Result{RequeueAfter: chartstate.DefaultBackstopInterval}, nil
 }
 
-// decideChartApply reports whether this reconciliation has to render and apply the Helm
-// charts for the revision.
-//
-// The checks that need no cluster round trip come first, so that a reconciliation which
-// already knows it has to apply does not pay for the release read as well.
 func (r *Reconciler) decideChartApply(ctx context.Context, rev *v1.IstioRevision, version string) (chartstate.Decision, error) {
 	fingerprint, err := r.chartFingerprints.Fingerprint(chartPathsForRevision(rev.Name, version))
 	if err != nil {
@@ -198,8 +191,6 @@ func (r *Reconciler) Finalize(ctx context.Context, rev *v1.IstioRevision) error 
 	if err := istiodReconciler.Uninstall(ctx, rev.Spec.Namespace, rev.Name); err != nil {
 		return err
 	}
-	// Drop the remembered state so that a revision recreated under this name is installed
-	// from scratch instead of matching the hash left behind by its predecessor.
 	r.chartState.Forget(rev.Name)
 	return nil
 }
@@ -294,7 +285,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// ownedResourceHandler handles resources that are owned by the IstioRevision CR.
 	// These are the resources the Helm charts create, so besides enqueueing the owning
 	// revision, an event here is the signal that the charts have to be applied again to
-	// repair whatever changed. See driftMarkingHandler.
+	// repair whatever changed.
 	ownedResourceHandler := chartdrift.NewMarkingHandler(
 		wrapEventHandler(logger,
 			handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevision{}, handler.OnlyControllerOwner())),
