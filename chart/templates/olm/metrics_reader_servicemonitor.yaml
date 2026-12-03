@@ -1,5 +1,12 @@
 {{ if .Values.bundleGeneration }}
 {{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1/ServiceMonitor" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.name }}-metrics-ca
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -22,7 +29,16 @@ spec:
       port: https
       scheme: https
       tlsConfig:
-        caFile: /etc/prometheus/configmaps/kubelet-serving-ca-bundle/ca-bundle.crt
-        serverName: {{ .Values.deployment.name }}-metrics-service.{{ .Release.Namespace }}.svc
+        ca:
+          configMap:
+            name: {{ .Values.name }}-metrics-ca
+            key: service-ca.crt
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_name
+            - __meta_kubernetes_namespace
+          separator: .
+          targetLabel: __address__
+          replacement: $1.svc:8443
 {{- end }}
 {{ end }}
