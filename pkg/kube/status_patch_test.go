@@ -32,7 +32,7 @@ func TestNewStatusPatch(t *testing.T) {
 		{
 			name:         "happy-path",
 			status:       v1.IstioRevisionStatus{State: v1.IstioRevisionReasonHealthy},
-			expectedData: []byte(`[{"op":"replace","path":"/status","value":{"state":"Healthy"}}]`),
+			expectedData: []byte(`[{"op":"add","path":"/status","value":{"state":"Healthy"}}]`),
 		},
 		{
 			name:        "marshaling-error",
