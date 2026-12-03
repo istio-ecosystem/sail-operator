@@ -2,6 +2,10 @@ name: sailoperator
 deployment:
   name: sail-operator
   annotations:
+    images.v1_30_9.ztunnel: registry.istio.io/release/ztunnel:1.30.9
+    images.v1_30_9.istiod: registry.istio.io/release/pilot:1.30.9
+    images.v1_30_9.proxy: registry.istio.io/release/proxyv2:1.30.9
+    images.v1_30_9.cni: registry.istio.io/release/install-cni:1.30.9
     images.v1_30_8.ztunnel: registry.istio.io/release/ztunnel:1.30.8
     images.v1_30_8.istiod: registry.istio.io/release/pilot:1.30.8
     images.v1_30_8.proxy: registry.istio.io/release/proxyv2:1.30.8
@@ -142,6 +146,7 @@ csv:
     This version of the operator supports the following Istio versions:
 
     - v1.30-latest
+    - v1.30.9
     - v1.30.8
     - v1.30.7
     - v1.30.6
