@@ -22,7 +22,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	k8sv1 "k8s.io/api/core/v1"
-	policyv1 "k8s.io/api/policy/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	intstr "k8s.io/apimachinery/pkg/util/intstr"
 )
@@ -709,13 +708,38 @@ type PilotConfig struct {
 	InitContainers []k8sv1.Container `json:"initContainers,omitempty"`
 	// Pod disruption budget for istiod.
 	// See https://kubernetes.io/docs/concepts/workloads/pods/disruptions/
-	Pdb *policyv1.PodDisruptionBudgetSpec `json:"pdb,omitempty"`
+	Pdb *PodDisruptionBudgetConfig `json:"pdb,omitempty"`
 	// Annotations for the istiod deployment.
 	DeploymentAnnotations map[string]string `json:"deploymentAnnotations,omitempty"`
 	// Annotations for the sidecar injector webhook.
 	SidecarInjectorWebhookAnnotations map[string]string `json:"sidecarInjectorWebhookAnnotations,omitempty"`
 	// The name of the ztunnel that istiod should trust for mTLS.
 	TrustedZtunnelName *string `json:"trustedZtunnelName,omitempty"`
+	// Minimum number of seconds a newly created Pilot pod must be ready, without any of its containers crashing,
+	// for it to be considered available (see `minReadySeconds` here:
+	// https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/#DeploymentSpec).
+	// Defaults to 0 (the pod is considered available as soon as it is ready).
+	MinReadySeconds *int32 `json:"minReadySeconds,omitempty"`
+	// Traffic distribution preference for the istiod service.
+	// See https://kubernetes.io/docs/reference/networking/virtual-ips/#traffic-distribution
+	TrafficDistribution *string `json:"trafficDistribution,omitempty"`
+	// The terminationMessagePolicy of the discovery container.
+	TerminationMessagePolicy *string `json:"terminationMessagePolicy,omitempty"`
+}
+
+// Configuration for the istiod PodDisruptionBudget.
+type PodDisruptionBudgetConfig struct {
+	// Minimum available pods (integer or percentage string). Ignored if maxUnavailable is set.
+	// +kubebuilder:validation:XIntOrString
+	MinAvailable *intstr.IntOrString `json:"minAvailable,omitempty"`
+	// Maximum unavailable pods (integer or percentage string). Takes precedence over minAvailable.
+	// +kubebuilder:validation:XIntOrString
+	MaxUnavailable *intstr.IntOrString `json:"maxUnavailable,omitempty"`
+	// Eviction policy for unhealthy pods guarded by the PodDisruptionBudget.
+	// See https://kubernetes.io/blog/2023/01/06/unhealthy-pod-eviction-policy-for-pdbs/
+	UnhealthyPodEvictionPolicy *string `json:"unhealthyPodEvictionPolicy,omitempty"`
+	// Additional labels for the istiod PodDisruptionBudget.
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 type PilotTaintControllerConfig struct {
@@ -830,6 +854,8 @@ type ProxyConfig struct {
 	ReadinessPeriodSeconds *uint32 `json:"readinessPeriodSeconds,omitempty"`
 	// Sets the number of successive failed probes before indicating readiness failure.
 	ReadinessFailureThreshold *uint32 `json:"readinessFailureThreshold,omitempty"`
+	// Sets the timeout for readiness probes in seconds.
+	ReadinessTimeoutSeconds *uint32 `json:"readinessTimeoutSeconds,omitempty"`
 	// Configures the seccomp profile for the istio-validation and istio-proxy containers.
 	//
 	// See: https://kubernetes.io/docs/tutorials/security/seccomp/
@@ -863,6 +889,8 @@ type ProxyConfig struct {
 	IncludeInboundPorts *string `json:"includeInboundPorts,omitempty"`
 	// A comma separated list of outbound ports for which traffic is to be redirected to Envoy, regardless of the destination IP.
 	IncludeOutboundPorts *string `json:"includeOutboundPorts,omitempty"`
+	// The variant of the proxy container image to use. Options are "debug" or "distroless". Unset will use global.variant.
+	Variant *string `json:"variant,omitempty"`
 }
 
 type StartupProbe struct {
@@ -1075,6 +1103,9 @@ type Values struct {
 	// +kubebuilder:pruning:PreserveUnknownFields
 	// +kubebuilder:validation:Schemaless
 	GatewayClasses json.RawMessage `json:"gatewayClasses,omitempty"`
+	// Specifies the platform the charts are installed on, selecting a platform profile.
+	// See manifests/helm-profiles/platform-*.yaml for the supported platforms.
+	Platform *string `json:"platform,omitempty"`
 }
 
 // ExperimentalConfig is a placeholder for experimental installation features.
@@ -1381,7 +1412,7 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\x04mode\x18\x02 \x01(\x0e29.istio.operator.v1alpha1.OutboundTrafficPolicyConfig.ModeR\x04mode\"(\n" +
 	"\x04Mode\x12\r\n" +
 	"\tALLOW_ANY\x10\x00\x12\x11\n" +
-	"\rREGISTRY_ONLY\x10\x01\"\xa5\x16\n" +
+	"\rREGISTRY_ONLY\x10\x01\"\xd8\x17\n" +
 	"\vPilotConfig\x124\n" +
 	"\aenabled\x18\x01 \x01(\v2\x1a.google.protobuf.BoolValueR\aenabled\x12F\n" +
 	"\x10autoscaleEnabled\x18\x02 \x01(\v2\x1a.google.protobuf.BoolValueR\x10autoscaleEnabled\x12\"\n" +
@@ -1429,11 +1460,22 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"envVarFrom\x18> \x03(\v2\x17.google.protobuf.StructR\n" +
 	"envVarFrom\x12*\n" +
 	"\x10crlConfigMapName\x18? \x01(\tR\x10crlConfigMapName\x12?\n" +
-	"\x0einitContainers\x18A \x03(\v2\x17.google.protobuf.StructR\x0einitContainers\x12)\n" +
-	"\x03pdb\x18B \x01(\v2\x17.google.protobuf.StructR\x03pdb\x12M\n" +
+	"\x0einitContainers\x18A \x03(\v2\x17.google.protobuf.StructR\x0einitContainers\x12D\n" +
+	"\x03pdb\x18B \x01(\v22.istio.operator.v1alpha1.PodDisruptionBudgetConfigR\x03pdb\x12M\n" +
 	"\x15deploymentAnnotations\x18C \x01(\v2\x17.google.protobuf.StructR\x15deploymentAnnotations\x12e\n" +
 	"!sidecarInjectorWebhookAnnotations\x18D \x01(\v2\x17.google.protobuf.StructR!sidecarInjectorWebhookAnnotations\x12.\n" +
-	"\x12trustedZtunnelName\x18E \x01(\tR\x12trustedZtunnelName\"h\n" +
+	"\x12trustedZtunnelName\x18E \x01(\tR\x12trustedZtunnelName\x12(\n" +
+	"\x0fminReadySeconds\x18G \x01(\x05R\x0fminReadySeconds\x120\n" +
+	"\x13trafficDistribution\x18H \x01(\tR\x13trafficDistribution\x12:\n" +
+	"\x18terminationMessagePolicy\x18I \x01(\tR\x18terminationMessagePolicy\"\xea\x02\n" +
+	"\x19PodDisruptionBudgetConfig\x12:\n" +
+	"\fminAvailable\x18\x01 \x01(\v2\x16.google.protobuf.ValueR\fminAvailable\x12>\n" +
+	"\x0emaxUnavailable\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x0emaxUnavailable\x12>\n" +
+	"\x1aunhealthyPodEvictionPolicy\x18\x03 \x01(\tR\x1aunhealthyPodEvictionPolicy\x12V\n" +
+	"\x06labels\x18\x04 \x03(\v2>.istio.operator.v1alpha1.PodDisruptionBudgetConfig.LabelsEntryR\x06labels\x1a9\n" +
+	"\vLabelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"h\n" +
 	"\x1aPilotTaintControllerConfig\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x12\n" +
@@ -1464,7 +1506,7 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\n" +
 	"targetPort\x18\x04 \x01(\x05R\n" +
 	"targetPort\x12\x1a\n" +
-	"\bprotocol\x18\x05 \x01(\tR\bprotocol\"\x85\n" +
+	"\bprotocol\x18\x05 \x01(\tR\bprotocol\"\xd9\n" +
 	"\n" +
 	"\vProxyConfig\x12\x1e\n" +
 	"\n" +
@@ -1484,7 +1526,8 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"privileged\x12B\n" +
 	"\x1creadinessInitialDelaySeconds\x18\x14 \x01(\rR\x1creadinessInitialDelaySeconds\x126\n" +
 	"\x16readinessPeriodSeconds\x18\x15 \x01(\rR\x16readinessPeriodSeconds\x12<\n" +
-	"\x19readinessFailureThreshold\x18\x16 \x01(\rR\x19readinessFailureThreshold\x12?\n" +
+	"\x19readinessFailureThreshold\x18\x16 \x01(\rR\x19readinessFailureThreshold\x128\n" +
+	"\x17readinessTimeoutSeconds\x18, \x01(\rR\x17readinessTimeoutSeconds\x12?\n" +
 	"\x0eseccompProfile\x18+ \x01(\v2\x17.google.protobuf.StructR\x0eseccompProfile\x12I\n" +
 	"\fstartupProbe\x18) \x01(\v2%.istio.operator.v1alpha1.StartupProbeR\fstartupProbe\x12\x1e\n" +
 	"\n" +
@@ -1496,7 +1539,8 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\tlifecycle\x18$ \x01(\v2\x17.google.protobuf.StructR\tlifecycle\x12h\n" +
 	"\x1fholdApplicationUntilProxyStarts\x18% \x01(\v2\x1a.google.protobuf.BoolValueB\x02\x18\x01R\x1fholdApplicationUntilProxyStarts\x120\n" +
 	"\x13includeInboundPorts\x18& \x01(\tR\x13includeInboundPorts\x122\n" +
-	"\x14includeOutboundPorts\x18' \x01(\tR\x14includeOutboundPorts\"p\n" +
+	"\x14includeOutboundPorts\x18' \x01(\tR\x14includeOutboundPorts\x12\x18\n" +
+	"\avariant\x18- \x01(\tR\avariant\"p\n" +
 	"\fStartupProbe\x124\n" +
 	"\aenabled\x18\x01 \x01(\v2\x1a.google.protobuf.BoolValueR\aenabled\x12*\n" +
 	"\x10failureThreshold\x18\x02 \x01(\rR\x10failureThreshold\"\x9d\x01\n" +
@@ -1560,7 +1604,7 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\rinjectionPath\x18\x02 \x01(\tR\rinjectionPath\x12,\n" +
 	"\x11injectionCABundle\x18\x03 \x01(\tR\x11injectionCABundle\x124\n" +
 	"\aenabled\x18\x05 \x01(\v2\x1a.google.protobuf.BoolValueR\aenabled\x12Z\n" +
-	"\x1aenabledLocalInjectorIstiod\x18\x06 \x01(\v2\x1a.google.protobuf.BoolValueR\x1aenabledLocalInjectorIstiod\"\xd7\b\n" +
+	"\x1aenabledLocalInjectorIstiod\x18\x06 \x01(\v2\x1a.google.protobuf.BoolValueR\x1aenabledLocalInjectorIstiod\"\xf3\b\n" +
 	"\x06Values\x124\n" +
 	"\x03cni\x18\x02 \x01(\v2\".istio.operator.v1alpha1.CNIConfigR\x03cni\x12C\n" +
 	"\bgateways\x18\x05 \x01(\v2'.istio.operator.v1alpha1.GatewaysConfigR\bgateways\x12=\n" +
@@ -1583,7 +1627,8 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\aprofile\x18* \x01(\tR\aprofile\x122\n" +
 	"\x14compatibilityVersion\x18+ \x01(\tR\x14compatibilityVersion\x12O\n" +
 	"\fexperimental\x18, \x01(\v2+.istio.operator.v1alpha1.ExperimentalConfigR\fexperimental\x12>\n" +
-	"\x0egatewayClasses\x18- \x01(\v2\x16.google.protobuf.ValueR\x0egatewayClasses\"h\n" +
+	"\x0egatewayClasses\x18- \x01(\v2\x16.google.protobuf.ValueR\x0egatewayClasses\x12\x1a\n" +
+	"\bplatform\x18. \x01(\tR\bplatform\"h\n" +
 	"\x12ExperimentalConfig\x12R\n" +
 	"\x16stableValidationPolicy\x18\x01 \x01(\v2\x1a.google.protobuf.BoolValueR\x16stableValidationPolicy\"\x8c\x01\n" +
 	"\vIntOrString\x12\x12\n" +
@@ -2290,6 +2335,15 @@ type MeshConfig struct {
 	// validation. When unset, ServiceEntry behaves as it does today (public visibility,
 	// cluster-wide; ambient ignores `exportTo`).
 	ServiceEntryVisibility *ServiceEntryVisibility `json:"serviceEntryVisibility,omitempty"`
+	// Maps workload namespace to the Kubernetes CSR signer suffix authorized for
+	// that namespace when Istiod acts as a registration authority
+	// (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the
+	// Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value.
+	// If the map is non-empty, any CreateCertificate request whose caller namespace
+	// is not present in the map, or whose requested signer does not match, is
+	// rejected. If the map is empty, no signer authorization is enforced (default,
+	// backward-compatible behavior).
+	CertSignerNamespaceMap map[string]string `json:"certSignerNamespaceMap,omitempty"`
 }
 
 // ServiceEntryVisibility controls the visibility of ServiceEntry resources
@@ -3402,7 +3456,7 @@ type ServiceEntryVisibilityMatchRule struct {
 
 const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\n" +
-	"\x1amesh/v1alpha1/config.proto\x12\x13istio.mesh.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x19mesh/v1alpha1/proxy.proto\x1a*networking/v1alpha3/destination_rule.proto\x1a)networking/v1alpha3/virtual_service.proto\"\xbfx\n" +
+	"\x1amesh/v1alpha1/config.proto\x12\x13istio.mesh.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x19mesh/v1alpha1/proxy.proto\x1a*networking/v1alpha3/destination_rule.proto\x1a)networking/v1alpha3/virtual_service.proto\"\x82z\n" +
 	"\n" +
 	"MeshConfig\x12*\n" +
 	"\x11proxy_listen_port\x18\x04 \x01(\x05R\x0fproxyListenPort\x129\n" +
@@ -3455,7 +3509,8 @@ const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\tmesh_mTLS\x18? \x01(\v2).istio.mesh.v1alpha1.MeshConfig.TLSConfigR\bmeshMTLS\x12L\n" +
 	"\ftls_defaults\x18@ \x01(\v2).istio.mesh.v1alpha1.MeshConfig.TLSConfigR\vtlsDefaults\x12j\n" +
 	"\x16default_traffic_policy\x18G \x01(\v24.istio.mesh.v1alpha1.MeshConfig.DefaultTrafficPolicyR\x14defaultTrafficPolicy\x12e\n" +
-	"\x18service_entry_visibility\x18H \x01(\v2+.istio.mesh.v1alpha1.ServiceEntryVisibilityR\x16serviceEntryVisibility\x1a\x88\x02\n" +
+	"\x18service_entry_visibility\x18H \x01(\v2+.istio.mesh.v1alpha1.ServiceEntryVisibilityR\x16serviceEntryVisibility\x12v\n" +
+	"\x19cert_signer_namespace_map\x18K \x03(\v2;.istio.mesh.v1alpha1.MeshConfig.CertSignerNamespaceMapEntryR\x16certSignerNamespaceMap\x1a\x88\x02\n" +
 	"\x15OutboundTrafficPolicy\x12N\n" +
 	"\x04mode\x18\x01 \x01(\x0e2:.istio.mesh.v1alpha1.MeshConfig.OutboundTrafficPolicy.ModeR\x04mode\x12>\n" +
 	"\x03tls\x18\x02 \x01(\v2,.istio.networking.v1alpha3.ClientTLSSettingsR\x03tls\"_\n" +
@@ -3702,7 +3757,10 @@ const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\aTLSV1_3\x10\x02\x1a\xcc\x01\n" +
 	"\x14DefaultTrafficPolicy\x12Z\n" +
 	"\x0fconnection_pool\x18\x01 \x01(\v21.istio.networking.v1alpha3.ConnectionPoolSettingsR\x0econnectionPool\x12X\n" +
-	"\x11outlier_detection\x18\x02 \x01(\v2+.istio.networking.v1alpha3.OutlierDetectionR\x10outlierDetection\"J\n" +
+	"\x11outlier_detection\x18\x02 \x01(\v2+.istio.networking.v1alpha3.OutlierDetectionR\x10outlierDetection\x1aI\n" +
+	"\x1bCertSignerNamespaceMapEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"J\n" +
 	"\x15IngressControllerMode\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\a\n" +
 	"\x03OFF\x10\x01\x12\v\n" +

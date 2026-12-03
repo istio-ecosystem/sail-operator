@@ -48,6 +48,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -279,13 +280,28 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&corev1.Namespace{}, nsHandler,
 			builder.WithPredicates(watches.AsPredicate(watches.IgnoreStatusChanges()), predicate2.IgnoreUpdateWhenAnnotation())).
 		// +lint-watches:ignore: Pod (not found in charts, but must be watched to reconcile IstioRevision when a pod references it)
-		Watches(&corev1.Pod{}, podHandler,
-			builder.WithPredicates(watches.AsPredicate(watches.IgnoreStatusChanges()), predicate2.IgnoreUpdateWhenAnnotation())).
+		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(podWatchPredicate())).
 		Watches(&v1.IstioRevisionTag{}, revisionTagHandler).
 		Watches(&v1.IstioCNI{}, istioCniHandler).
 		Watches(&v1.ZTunnel{}, ztunnelHandler).
 		// +lint-watches:ignore: CustomResourceDefinition (prevents `make lint-watches` from bugging us about CRDs)
 		Complete(reconciler.NewStandardReconcilerWithFinalizer[*v1.IstioRevision](r.Client, r.Reconcile, r.Finalize, constants.FinalizerName))
+}
+
+// podWatchPredicate limits pod events to those that can change InUse: a pod starts or stops
+// referencing the revision, or crosses the running/terminal boundary. Create events are
+// admitted because a new pod may start counting; terminal-pod deletions are not because the
+// pod already stopped counting.
+func podWatchPredicate() predicate.Predicate {
+	return predicate.And(
+		watches.AsPredicate(watches.PodReferencesRevision()),
+		predicate.Or(
+			watches.AsPredicate(watches.PodRevisionChanges()),
+			watches.AsPredicate(watches.PodTerminationChanges()),
+		),
+		watches.IgnoreTerminalPodDeletes(),
+		predicate2.IgnoreUpdateWhenAnnotation(),
+	)
 }
 
 func (r *Reconciler) determineStatus(ctx context.Context, rev *v1.IstioRevision, reconcileErr error) (v1.IstioRevisionStatus, error) {
@@ -491,8 +507,6 @@ func (r *Reconciler) determineInUseCondition(ctx context.Context, rev *v1.IstioR
 
 func (r *Reconciler) isRevisionReferenced(ctx context.Context, rev *v1.IstioRevision) (bool, error) {
 	log := logf.FromContext(ctx)
-	nsList := corev1.NamespaceList{}
-	nsMap := map[string]corev1.Namespace{}
 	// if an IstioRevision is referenced by a revisionTag, it's considered as InUse
 	revisionTagList := v1.IstioRevisionTagList{}
 	if err := r.Client.List(ctx, &revisionTagList); err != nil {
@@ -505,19 +519,19 @@ func (r *Reconciler) isRevisionReferenced(ctx context.Context, rev *v1.IstioRevi
 		}
 	}
 
-	if err := r.Client.List(ctx, &nsList); err != nil { // TODO: can we optimize this by specifying a label selector
-		return false, fmt.Errorf("failed to list namespaces: %w", err)
+	nsMap, err := revision.ListNamespacesReferencingRevisions(ctx, r.Client)
+	if err != nil {
+		return false, err
 	}
-	for _, ns := range nsList.Items {
+	for _, ns := range nsMap {
 		if namespaceReferencesRevision(ns, rev) {
 			log.V(2).Info("Revision is referenced by Namespace", "Namespace", ns.Name)
 			return true, nil
 		}
-		nsMap[ns.Name] = ns
 	}
 
 	podList := corev1.PodList{}
-	if err := r.Client.List(ctx, &podList); err != nil { // TODO: can we optimize this by specifying a label selector
+	if err := r.Client.List(ctx, &podList); err != nil {
 		return false, fmt.Errorf("failed to list pods: %w", err)
 	}
 	for _, pod := range podList.Items {
@@ -526,7 +540,11 @@ func (r *Reconciler) isRevisionReferenced(ctx context.Context, rev *v1.IstioRevi
 		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 			continue
 		}
-		if ns, found := nsMap[pod.Namespace]; found && podReferencesRevision(pod, ns, rev) {
+		// nsMap only contains namespaces that carry an injection label. A pod in any other
+		// namespace maps to the zero-value Namespace (no labels), which podReferencesRevision
+		// treats as a namespace that doesn't reference a revision - the correct behavior.
+		ns := nsMap[pod.Namespace]
+		if podReferencesRevision(pod, ns, rev) {
 			log.V(2).Info("Revision is referenced by Pod", "Pod", client.ObjectKeyFromObject(&pod))
 			return true, nil
 		}

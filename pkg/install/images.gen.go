@@ -18,8 +18,15 @@ package install
 
 import "github.com/istio-ecosystem/sail-operator/pkg/config"
 
-func init() {
-	config.Config.ImageDigests = map[string]config.IstioImageConfig{
+// DefaultImageDigests returns the default image digests for each supported Istio version.
+func DefaultImageDigests() map[string]config.IstioImageConfig {
+	return map[string]config.IstioImageConfig{
+		"v1.31.5": {
+			IstiodImage:  "quay.io/sail-dev/pilot:1.31.5",
+			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.5",
+			CNIImage:     "quay.io/sail-dev/install-cni:1.31.5",
+			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.5",
+		},
 		"v1.31.4": {
 			IstiodImage:  "quay.io/sail-dev/pilot:1.31.4",
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.4",
@@ -49,6 +56,12 @@ func init() {
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.0",
 			CNIImage:     "quay.io/sail-dev/install-cni:1.31.0",
 			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.0",
+		},
+		"v1.30.9": {
+			IstiodImage:  "registry.istio.io/release/pilot:1.30.9",
+			ProxyImage:   "registry.istio.io/release/proxyv2:1.30.9",
+			CNIImage:     "registry.istio.io/release/install-cni:1.30.9",
+			ZTunnelImage: "registry.istio.io/release/ztunnel:1.30.9",
 		},
 		"v1.30.8": {
 			IstiodImage:  "registry.istio.io/release/pilot:1.30.8",
@@ -104,11 +117,26 @@ func init() {
 			CNIImage:     "registry.istio.io/release/install-cni:1.30.0",
 			ZTunnelImage: "registry.istio.io/release/ztunnel:1.30.0",
 		},
-		"v1.33.0-alpha.c8acd7ea": {
-			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.c8acd7eaa77275a852b32fddec196e81bb285e1f",
-			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.c8acd7eaa77275a852b32fddec196e81bb285e1f",
-			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.c8acd7eaa77275a852b32fddec196e81bb285e1f",
-			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.c8acd7eaa77275a852b32fddec196e81bb285e1f",
+		"v1.33.0-alpha.8cfc7da6": {
+			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.8cfc7da66ef5c2f40158def83ea352d1c31e1e33",
+			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.8cfc7da66ef5c2f40158def83ea352d1c31e1e33",
+			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.8cfc7da66ef5c2f40158def83ea352d1c31e1e33",
+			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.8cfc7da66ef5c2f40158def83ea352d1c31e1e33",
 		},
+	}
+}
+
+// InitDefaultImageDigests initializes config.Config.ImageDigests with default image digests.
+// Any image digests already configured are preserved.
+func InitDefaultImageDigests() {
+	defaultDigests := DefaultImageDigests()
+	if config.Config.ImageDigests == nil {
+		config.Config.ImageDigests = defaultDigests
+		return
+	}
+	for k, v := range defaultDigests {
+		if _, ok := config.Config.ImageDigests[k]; !ok {
+			config.Config.ImageDigests[k] = v
+		}
 	}
 }

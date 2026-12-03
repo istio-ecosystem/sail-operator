@@ -28,6 +28,7 @@ import (
 	sharedreconcile "github.com/istio-ecosystem/sail-operator/pkg/reconcile"
 	"github.com/istio-ecosystem/sail-operator/pkg/reconciler"
 	"github.com/istio-ecosystem/sail-operator/pkg/scheme"
+	"github.com/istio-ecosystem/sail-operator/pkg/test/podwatch"
 	. "github.com/onsi/gomega"
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -38,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -459,6 +461,55 @@ func TestMapEndpointSliceToReconcileRequests(t *testing.T) {
 		g := NewWithT(t)
 		g.Expect(got).To(HaveLen(len(tc.expected)))
 		g.Expect(got).To(ContainElements(tc.expected))
+	}
+}
+
+func TestMapPodToReconcileRequest(t *testing.T) {
+	testCases := []struct {
+		name        string
+		labels      map[string]string
+		annotations map[string]string
+		phase       corev1.PodPhase
+		expected    []reconcile.Request
+	}{
+		{
+			name:     "running pod with rev label",
+			labels:   map[string]string{"istio.io/rev": "my-rev"},
+			phase:    corev1.PodRunning,
+			expected: []reconcile.Request{{Name: "my-rev"}},
+		},
+		{
+			name:        "running pod with injected rev annotation",
+			annotations: map[string]string{"istio.io/rev": "my-rev"},
+			phase:       corev1.PodRunning,
+			expected:    []reconcile.Request{{Name: "my-rev"}},
+		},
+		{
+			name:     "pod without istio labels or annotations",
+			phase:    corev1.PodRunning,
+			expected: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cl := fake.NewClientBuilder().WithScheme(scheme.Scheme).Build()
+			r := NewReconciler(newReconcilerTestConfig(t), cl, scheme.Scheme, nil)
+
+			pod := &corev1.Pod{
+				Name:        "pod",
+				Namespace:   "test",
+				Labels:      tc.labels,
+				Annotations: tc.annotations,
+				Status:      corev1.PodStatus{Phase: tc.phase},
+			}
+
+			got := r.mapPodToReconcileRequest(context.Background(), pod)
+
+			g := NewWithT(t)
+			g.Expect(got).To(HaveLen(len(tc.expected)))
+			g.Expect(got).To(ContainElements(tc.expected))
+		})
 	}
 }
 
@@ -1044,4 +1095,66 @@ func newReconcilerTestConfig(t *testing.T) config.ReconcilerConfig {
 		DefaultProfile:          "",
 		MaxConcurrentReconciles: 1,
 	}
+}
+
+func TestPodWatchPredicate(t *testing.T) {
+	podwatch.Run(t, podWatchPredicate(), map[string]bool{
+		"pod referencing a revision is created": true,
+
+		// Metadata the platform writes over a pod lifecycle.
+		"the pod is bound to a node":                    false,
+		"CNI writes the pod-network annotation":         false,
+		"Multus writes the network-status annotation":   false,
+		"job controller removes its tracking finalizer": false,
+		"pod is marked for deletion":                    false,
+		"pod is adopted by a ReplicaSet":                false,
+		"the app label changes":                         false,
+		"the prometheus.io/scrape annotation is added":  false,
+		"a container restarts":                          false,
+
+		// Terminal pods no longer count toward their revision, so entering a terminal
+		// phase must wake the controller despite being a status-only update.
+		"pod starts running": false,
+		"completed pod is recorded as failed (terminal state to terminal state)": false,
+		"injected pod completes":                  true,
+		"injected pod fails":                      true,
+		"pod with injection label only completes": true,
+
+		// Pods with only the injected annotation still count toward their revision until they complete.
+		"pod with injected annotation only completes": true,
+		"pod loses its injected annotation":           true,
+		"pod's injected annotation changes":           true,
+
+		// Which revision a pod references.
+		"pod is moved to another revision": true,
+		"pod loses its injection label":    true,
+		"pod opts out of injection":        true,
+		"pod joins a revision":             true,
+		"pod loses all injection metadata": true,
+
+		// Ignore status-only completion updates from pods outside the mesh, as they never affect revisions.
+		"pod with no injection metadata completes":          false,
+		"pod with no injection metadata is bound to a node": false,
+		"istiod pod fails": false,
+
+		// Ignore removals of already-terminal pods; they no longer affect InUse (e.g., CronJob pruning).
+		"running pod is deleted":                                true,
+		"failed pod is deleted":                                 false,
+		"completed pod is deleted":                              false,
+		"completed pod is deleted but its final state was lost": true,
+	})
+}
+
+// TestPodWatchPredicateHonorsIgnoreAnnotation covers the opt-out, which is specific to this
+// controller rather than shared with other pod watches.
+func TestPodWatchPredicateHonorsIgnoreAnnotation(t *testing.T) {
+	g := NewWithT(t)
+
+	oldPod := podwatch.InjectedPod()
+	newPod := oldPod.DeepCopy()
+	newPod.Annotations["sailoperator.io/ignore"] = "true"
+	newPod.Status.Phase = corev1.PodSucceeded
+
+	result := podWatchPredicate().Update(event.UpdateEvent{ObjectOld: oldPod, ObjectNew: newPod})
+	g.Expect(result).To(BeFalse(), "the opt-out annotation must suppress an otherwise relevant event")
 }
