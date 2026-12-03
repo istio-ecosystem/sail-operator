@@ -155,12 +155,15 @@ func (r *Reconciler) installHelmCharts(ctx context.Context, tag *v1.IstioRevisio
 		BlockOwnerDeletion: new(true),
 	}
 
-	values := helm.FromValues(rev.Spec.Values)
+	values, err := helm.FromValues(rev.Spec.Values)
+	if err != nil {
+		return fmt.Errorf("failed to convert values: %w", err)
+	}
 	if err := values.SetStringSlice("revisionTags", []string{tag.Name}); err != nil {
 		return err
 	}
 
-	_, err := r.ChartManager.UpgradeOrInstallChart(ctx, r.Config.ResourceFS, r.getChartPath(rev, revisionTagsChartName),
+	_, err = r.ChartManager.UpgradeOrInstallChart(ctx, r.Config.ResourceFS, r.getChartPath(rev, revisionTagsChartName),
 		values, rev.Spec.Namespace, getReleaseName(tag, revisionTagsChartName), &ownerReference)
 	if err != nil {
 		return fmt.Errorf("failed to install/update Helm chart %q: %w", revisionTagsChartName, err)
