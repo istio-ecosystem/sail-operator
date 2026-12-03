@@ -20,6 +20,12 @@ import "github.com/istio-ecosystem/sail-operator/pkg/config"
 
 func init() {
 	config.Config.ImageDigests = map[string]config.IstioImageConfig{
+		"v1.30.9": {
+			IstiodImage:  "registry.istio.io/release/pilot:1.30.9",
+			ProxyImage:   "registry.istio.io/release/proxyv2:1.30.9",
+			CNIImage:     "registry.istio.io/release/install-cni:1.30.9",
+			ZTunnelImage: "registry.istio.io/release/ztunnel:1.30.9",
+		},
 		"v1.30.8": {
 			IstiodImage:  "registry.istio.io/release/pilot:1.30.8",
 			ProxyImage:   "registry.istio.io/release/proxyv2:1.30.8",
