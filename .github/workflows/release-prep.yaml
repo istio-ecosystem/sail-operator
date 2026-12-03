@@ -3,18 +3,16 @@ name: Release preparation
 # Manually triggered by the Release Manager on a release-X.Y branch after the
 # new Istio patch version(s) landed in pkg/istioversion/versions.yaml (either
 # via the update-deps automator or the /add-istio-version command).
-# Creates one PR with three commits:
+#
+# hack/release-prep.sh does the actual work (it can also be run locally) and
+# creates up to three commits:
 #   1) Bump VERSION and PREVIOUS_VERSION in Makefile.core.mk
 #   2) Pin istio.io/* Go deps to the latest Istio release tag of the branch and run make gen
 #   3) Collect changelog fragments into CHANGELOG.md via hack/update-changelog.sh
+# This workflow pushes them to the bot fork (GIT_USER) and opens one PR.
 #
 # Re-running is safe: the prep branch is recreated from release-X.Y and force-pushed,
 # and an already open PR is reused.
-#
-# Before preparing the next release, VERSION is cross-checked against the latest
-# version published in redhat-openshift-ecosystem/community-operators-prod; the
-# workflow halts on mismatch (previous release not fully published, or VERSION not
-# bumped after the last release).
 
 on:
   workflow_dispatch:
@@ -24,8 +22,15 @@ on:
         required: false
         type: string
         default: ""
+      skip_catalog_check:
+        description: "Skip the check that VERSION is the latest version published in community-operators-prod (e.g. when testing in a fork)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
+  # contents: write is only used when GIT_USER/GIT_TOKEN are not set (e.g. in a
+  # fork used for testing) and the branch is pushed to this repository instead.
   contents: write
   pull-requests: write
   issues: read
@@ -43,164 +48,50 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
-          # PRs pushed with GITHUB_TOKEN do not trigger CI workflows; prefer the bot token when available.
-          token: ${{ secrets.GIT_TOKEN || github.token }}
 
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
-      - name: Compute versions
-        id: ver
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          VERSION_OVERRIDE: ${{ inputs.version }}
-          RELEASE_BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          # VERSION in Makefile.core.mk is the source of truth: on a release branch it holds
-          # the last released version, as it is only bumped by this workflow.
-          CURRENT=$(grep -E '^VERSION \?=' Makefile.core.mk | head -1 | sed -E 's/^VERSION \?=[[:space:]]*//')
-          CURRENT_PREVIOUS=$(grep -E '^PREVIOUS_VERSION \?=' Makefile.core.mk | head -1 | sed -E 's/^PREVIOUS_VERSION \?=[[:space:]]*//')
-          echo "Current VERSION: ${CURRENT}, PREVIOUS_VERSION: ${CURRENT_PREVIOUS}"
-
-          # Exception: a re-run after the prep PR was merged. VERSION is already bumped and
-          # the "Release Sail Operator <VERSION>" checklist is still open, so keep VERSION
-          # and only refresh the pins and changelog (e.g. Istio versions added meanwhile).
-          IN_PROGRESS=$(gh issue list --repo "${REPO}" --state open \
-            --search "in:title \"Release Sail Operator ${CURRENT}\"" --json number,title \
-            --jq ".[] | select(.title == \"Release Sail Operator ${CURRENT}\") | .number" | head -1)
-
-          if [[ -n "${VERSION_OVERRIDE}" ]]; then
-            TARGET="${VERSION_OVERRIDE}"
-          elif [[ -n "${IN_PROGRESS}" ]]; then
-            echo "::notice::Release ${CURRENT} is in progress (checklist #${IN_PROGRESS} is open); keeping VERSION ${CURRENT}"
-            TARGET="${CURRENT}"
-          else
-            TARGET=$(echo "${CURRENT}" | awk -F. '{print $1"."$2"."$3+1}')
-          fi
-          if [[ "${TARGET}" == "${CURRENT}" ]]; then
-            PREVIOUS="${CURRENT_PREVIOUS}"
-          else
-            # The version being replaced is the one OLM upgrades from.
-            PREVIOUS="${CURRENT}"
-          fi
-
-          MINOR="${RELEASE_BRANCH#release-}"
-
-          # community-operators-prod is the source of truth for what was actually
-          # published. When preparing the next release, the version being replaced
-          # (CURRENT, which becomes PREVIOUS) must be the latest published version
-          # of this minor; halt otherwise:
-          #  - catalog behind: the CURRENT bundle PR is not merged yet, so that
-          #    release is not finished (see its checklist);
-          #  - catalog ahead: VERSION was not bumped after the last release.
-          # Skipped while a release is in progress (TARGET == CURRENT): the catalog
-          # legitimately lags behind the repo until the bundle is published.
-          if [[ "${TARGET}" != "${CURRENT}" ]]; then
-            if ! PUBLISHED_VERSIONS=$(gh api repos/redhat-openshift-ecosystem/community-operators-prod/contents/operators/sailoperator --jq '.[].name' 2>/dev/null); then
-              echo "::error::Failed to list sailoperator versions in community-operators-prod"
-              exit 1
-            fi
-            # Exact X.Y.Z entries of this minor; excludes nightlies and rcs.
-            PUBLISHED=$(grep -E "^${MINOR//./\\.}\.[0-9]+$" <<< "${PUBLISHED_VERSIONS}" | sort -V | tail -1 || true)
-            echo "Latest ${MINOR}.x published in community-operators-prod: ${PUBLISHED:-none}"
-            if [[ "${PUBLISHED}" != "${CURRENT}" ]]; then
-              echo "::error::VERSION ${CURRENT} on ${RELEASE_BRANCH} is not the latest published ${MINOR}.x version in community-operators-prod (latest: ${PUBLISHED:-none})."
-              echo "Either the ${CURRENT} bundle is not published yet (finish that release first), or VERSION was not bumped after ${PUBLISHED} was released."
-              exit 1
-            fi
-          fi
-
-          # Latest stable Istio patch of the branch's own minor (versions.yaml lists newest first).
-          ISTIO_VERSION=$(grep -E "^[[:space:]]+version: ${MINOR//./\\.}\.[0-9]+$" pkg/istioversion/versions.yaml \
-            | head -1 | sed -E 's/.*version:[[:space:]]*//')
-          if [[ -z "${ISTIO_VERSION}" ]]; then
-            echo "::error::Could not find a stable Istio ${MINOR}.x version in pkg/istioversion/versions.yaml"
-            exit 1
-          fi
-
-          echo "TARGET=${TARGET} PREVIOUS=${PREVIOUS} ISTIO=${ISTIO_VERSION}"
-          {
-            echo "target=${TARGET}"
-            echo "previous=${PREVIOUS}"
-            echo "istio_version=${ISTIO_VERSION}"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Configure git
         run: |
           git config user.name "sail-operator-bot"
           git config user.email "sail-operator-bot@users.noreply.github.com"
 
-      - name: Commit 1 - bump VERSION and PREVIOUS_VERSION
+      - name: Prepare release commits
+        id: prep
         env:
-          TARGET: ${{ steps.ver.outputs.target }}
-          PREVIOUS: ${{ steps.ver.outputs.previous }}
-          BRANCH: ${{ github.ref_name }}-prep-${{ steps.ver.outputs.target }}
-        run: |
-          set -euo pipefail
-          git checkout -B "${BRANCH}"
-          sed -i -E "s/^VERSION \?=.*/VERSION ?= ${TARGET}/" Makefile.core.mk
-          sed -i -E "s/^PREVIOUS_VERSION \?=.*/PREVIOUS_VERSION ?= ${PREVIOUS}/" Makefile.core.mk
-          grep -E '^(VERSION|PREVIOUS_VERSION) \?=' Makefile.core.mk
-          if git diff --quiet; then
-            echo "VERSION/PREVIOUS_VERSION already set; skipping commit"
-          else
-            git commit -s -am "Bump VERSION to ${TARGET}" -m "Set PREVIOUS_VERSION to ${PREVIOUS}."
-          fi
-
-      - name: Commit 2 - pin Istio Go dependencies and run make gen
-        env:
-          ISTIO_VERSION: ${{ steps.ver.outputs.istio_version }}
-        run: |
-          set -euo pipefail
-          # istio/istio tags have no "v" prefix, so Go resolves them to a pseudo-version
-          # of the tagged commit; istio.io/api and istio.io/client-go have regular semver tags.
-          go get "istio.io/istio@${ISTIO_VERSION}" "istio.io/client-go@v${ISTIO_VERSION}" "istio.io/api@v${ISTIO_VERSION}"
-          go mod tidy
-          grep -E 'istio\.io/(istio|client-go|api) ' go.mod
-
-          # Istio tags are annotated; ^{} dereferences them to the tagged commit.
-          ISTIO_SHA=$(git ls-remote https://github.com/istio/istio.git "refs/tags/${ISTIO_VERSION}^{}" | cut -c1-12)
-          if ! grep -qE "istio\.io/istio v0\.0\.0-[0-9]+-${ISTIO_SHA}$" go.mod; then
-            echo "::error::istio.io/istio in go.mod does not point to the ${ISTIO_VERSION} tag commit ${ISTIO_SHA}"
-            exit 1
-          fi
-
-          make gen
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Go dependencies already pinned and generated files up to date; skipping commit"
-          else
-            git commit -s -m "Pin Istio Go dependencies to ${ISTIO_VERSION}" -m "Pin istio.io/istio, istio.io/client-go and istio.io/api to the ${ISTIO_VERSION} release and regenerate with make gen."
-          fi
-
-      - name: Commit 3 - generate changelog
-        env:
-          TARGET: ${{ steps.ver.outputs.target }}
-        run: |
-          set -euo pipefail
-          ./hack/update-changelog.sh "${TARGET}"
-          git add -A CHANGELOG.md changelog/
-          if git diff --cached --quiet; then
-            echo "No changelog fragments; skipping commit"
-          else
-            git commit -s -m "Generate changelog for ${TARGET}"
-          fi
-
-      - name: Push and open PR
-        env:
-          GH_TOKEN: ${{ secrets.GIT_TOKEN || github.token }}
-          TARGET: ${{ steps.ver.outputs.target }}
-          PREVIOUS: ${{ steps.ver.outputs.previous }}
-          ISTIO_VERSION: ${{ steps.ver.outputs.istio_version }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION_OVERRIDE: ${{ inputs.version }}
+          SKIP_CATALOG_CHECK: ${{ inputs.skip_catalog_check }}
           RELEASE_BRANCH: ${{ github.ref_name }}
-          BRANCH: ${{ github.ref_name }}-prep-${{ steps.ver.outputs.target }}
-          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          args=(--release-branch "${RELEASE_BRANCH}" --repo "${GITHUB_REPOSITORY}")
+          if [[ -n "${VERSION_OVERRIDE}" ]]; then
+            args+=(--version "${VERSION_OVERRIDE}")
+          fi
+          if [[ "${SKIP_CATALOG_CHECK}" == "true" ]]; then
+            args+=(--skip-catalog-check)
+          fi
+          ./hack/release-prep.sh "${args[@]}"
+
+      - name: Push to fork and open PR
+        env:
+          # The PR is opened from the bot fork, like the update-deps automator does.
+          # Without GIT_USER/GIT_TOKEN (e.g. in a fork used for testing) the branch is
+          # pushed to this repository with GITHUB_TOKEN; such PRs do not trigger CI.
+          GIT_USER: ${{ secrets.GIT_USER }}
+          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.prep.outputs.target }}
+          PREVIOUS: ${{ steps.prep.outputs.previous }}
+          ISTIO_VERSION: ${{ steps.prep.outputs.istio_version }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          REPO="${GITHUB_REPOSITORY}"
           git log --oneline "origin/${RELEASE_BRANCH}..HEAD"
           git diff --stat "origin/${RELEASE_BRANCH}"
 
@@ -209,10 +100,31 @@ jobs:
             exit 0
           fi
 
-          git push --force origin "${BRANCH}"
+          # Must not match the release-* pattern used by push-triggered workflows.
+          BRANCH="prepare-release-${TARGET}"
+          if [[ -n "${GIT_USER}" && -n "${GIT_TOKEN}" ]]; then
+            export GH_TOKEN="${GIT_TOKEN}"
+            HEAD_OWNER="${GIT_USER}"
+            PUSH_URL="https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/${REPO#*/}.git"
+          else
+            echo "::warning::GIT_USER/GIT_TOKEN not set; pushing ${BRANCH} to ${REPO} with GITHUB_TOKEN (CI will not run on the PR)"
+            export GH_TOKEN="${FALLBACK_TOKEN}"
+            HEAD_OWNER="${GITHUB_REPOSITORY_OWNER}"
+            PUSH_URL="origin"
+          fi
 
-          EXISTING_PR=$(gh pr list --repo "${REPO}" --head "${BRANCH}" --base "${RELEASE_BRANCH}" --state open --json url --jq '.[0].url // empty')
+          git push --force "${PUSH_URL}" "HEAD:refs/heads/${BRANCH}"
+
+          # skip-changelog: the PR collects the changelog fragments into CHANGELOG.md
+          # and must not need a fragment of its own (see changelog-check.yaml).
+          gh label create release --repo "${REPO}" --description "Release checklist / process" --color "0E8A16" >/dev/null 2>&1 || true
+          gh label create skip-changelog --repo "${REPO}" --description "PR does not need a changelog fragment" --color "EDEDED" >/dev/null 2>&1 || true
+
+          EXISTING_PR=$(gh pr list --repo "${REPO}" --head "${BRANCH}" --base "${RELEASE_BRANCH}" --state open \
+            --json url,headRepositoryOwner \
+            --jq ".[] | select(.headRepositoryOwner.login == \"${HEAD_OWNER}\") | .url" | head -1)
           if [[ -n "${EXISTING_PR}" ]]; then
+            gh pr edit "${EXISTING_PR}" --repo "${REPO}" --add-label release,skip-changelog
             echo "::notice::Updated existing PR ${EXISTING_PR}"
             exit 0
           fi
@@ -226,11 +138,11 @@ jobs:
           2. Pin \`istio.io/istio\`, \`istio.io/client-go\` and \`istio.io/api\` to Istio \`${ISTIO_VERSION}\` and run \`make gen\`
           3. Collect changelog fragments into \`CHANGELOG.md\` (\`hack/update-changelog.sh ${TARGET}\`)
 
-          Created by the [Release preparation](https://github.com/${REPO}/actions/workflows/release-prep.yaml) workflow.
+          Created by the [Release preparation](https://github.com/${REPO}/actions/workflows/release-prep.yaml) workflow (\`hack/release-prep.sh\`).
           EOF
 
-          gh label create release --repo "${REPO}" --description "Release checklist / process" --color "0E8A16" >/dev/null 2>&1 || true
-          gh pr create --repo "${REPO}" --base "${RELEASE_BRANCH}" --head "${BRANCH}" \
+          gh pr create --repo "${REPO}" --base "${RELEASE_BRANCH}" --head "${HEAD_OWNER}:${BRANCH}" \
             --title "[${RELEASE_BRANCH}] Prepare release ${TARGET}" \
             --body-file "${BODY_FILE}" \
-            --label release
+            --label release \
+            --label skip-changelog
