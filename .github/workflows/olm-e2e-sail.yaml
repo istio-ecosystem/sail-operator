@@ -1,0 +1,322 @@
+name: olm-e2e-sail
+
+# OLM E2E — installs the operator from a generated catalog (FBC) via OLM
+# (CatalogSource + Subscription) on a CRC OpenShift cluster, then runs the e2e
+# suite against the OLM-deployed operator. Unlike crc-e2e-sail (helm install),
+# this exercises the OLM bundle and the catalog upgrade graph before they are
+# published to OperatorHub.
+#
+# By default it also tests the upgrade path: the previous released version is
+# installed first and upgraded to this one through the catalog's replaces
+# edge. PREVIOUS_VERSION correctness itself is verified during catalog
+# generation against the published community catalog.
+#
+# Manually triggered by the Release Manager from the release checklist, after
+# the release preparation PR is merged (so VERSION/PREVIOUS_VERSION and the
+# bundle channels are final) and before the release workflow publishes the
+# bundle. Can also be run from main to test the workflow itself (main has no
+# PREVIOUS_VERSION, so only a fresh install is tested there).
+#
+# Requires secrets: CRC_PULL_SECRET, QUAY_USER, QUAY_PWD.
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_tier:
+        description: OLM E2E coverage tier
+        required: true
+        default: smoke
+        type: choice
+        options:
+          - smoke
+      test_upgrade:
+        description: Install the previous version first and upgrade to this one via the catalog
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+run-name: OLM E2E ${{ github.ref_name }} (${{ inputs.test_tier || 'smoke' }})
+
+jobs:
+  preflight:
+    name: Resolve Build Image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.get-image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            common/scripts/setup_env.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Extract IMAGE_VERSION from base branch
+        id: get-image
+        run: |
+          version=$(grep -E '^\s*IMAGE_VERSION=' common/scripts/setup_env.sh \
+                    | grep -v ':-' | head -1 | sed 's/.*IMAGE_VERSION=//')
+          if [[ -z "${version}" ]]; then
+            echo "::error::Could not extract IMAGE_VERSION from common/scripts/setup_env.sh"
+            exit 1
+          fi
+          image="registry.istio.io/testing/build-tools:${version}"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "Resolved build image: ${image}"
+
+  build-push:
+    name: Build and push operator image
+    needs: preflight
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+    container:
+      image: ${{ needs.preflight.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Login to quay.io
+        uses: docker/login-action@v3
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USER }}
+          password: ${{ secrets.QUAY_PWD }}
+
+      - name: Build and push operator image
+        id: build
+        shell: bash
+        env:
+          HUB: quay.io/sail-dev
+          BUILD_WITH_CONTAINER: "0"
+        run: |
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+          COMMIT_HASH="${GITHUB_SHA:0:7}"
+          TAG="ci-test-${COMMIT_HASH}-amd64"
+          # Setting IMAGE explicitly because vendor makefile overrides may have IMAGE placeholders
+          # overriding setting HUB/TAG here.
+          make docker-push \
+            HUB="${HUB}" \
+            TAG="${TAG}" \
+            IMAGE="${HUB}/sail-operator:${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  catalog:
+    name: Generate bundle and catalog
+    needs: [preflight, build-push]
+    runs-on: ubuntu-latest
+    outputs:
+      catalog_img: ${{ steps.catalog.outputs.catalog_img }}
+      channel: ${{ steps.catalog.outputs.channel }}
+      version: ${{ steps.catalog.outputs.version }}
+      upgrade_from: ${{ steps.catalog.outputs.upgrade_from }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Login to quay.io
+        uses: docker/login-action@v3
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USER }}
+          password: ${{ secrets.QUAY_PWD }}
+
+      # Mirrors the release workflow: the bundle is generated with the same
+      # version, channels and image-digest pinning that will be published, so
+      # the catalog under test matches what ships to OperatorHub.
+      - name: Generate bundle, bundle image and catalog image
+        id: catalog
+        env:
+          HUB: quay.io/sail-dev
+          TAG: ${{ needs.build-push.outputs.tag }}
+          USE_IMAGE_DIGESTS: "true"
+          TEST_UPGRADE: ${{ inputs.test_upgrade }}
+        run: |
+          set -euo pipefail
+
+          OPERATOR_IMG="${HUB}/sail-operator:${TAG}"
+          BUNDLE_IMG="${HUB}/sail-operator-bundle:${TAG}"
+          CATALOG_IMG="${HUB}/sail-operator-catalog:${TAG}"
+
+          VERSION=$(grep -E '^VERSION \?=' Makefile.core.mk | head -1 | sed -E 's/^VERSION \?=[[:space:]]*//')
+          if [[ -z "${VERSION}" ]]; then
+            echo "::error::Could not parse VERSION from Makefile.core.mk"
+            exit 1
+          fi
+          # May be empty on branches where it is auto-detected at publish time
+          # (publish-bundle.sh); the catalog then gets no replaces edge.
+          PREVIOUS_VERSION=$(grep -E '^PREVIOUS_VERSION \?=' Makefile.core.mk | head -1 | sed -E 's/^PREVIOUS_VERSION \?=[[:space:]]*//')
+          OPM_VERSION=$(grep -E '^OPM_VERSION \?=' Makefile.core.mk | head -1 | sed -E 's/^OPM_VERSION \?=[[:space:]]*//')
+          if [[ -z "${OPM_VERSION}" ]]; then
+            echo "::error::Could not parse OPM_VERSION from Makefile.core.mk"
+            exit 1
+          fi
+
+          make bundle IMAGE="${OPERATOR_IMG}"
+          make bundle-build bundle-push BUNDLE_IMG="${BUNDLE_IMG}"
+
+          # The generated bundle metadata carries the expanded channel list
+          # (Makefile CHANNELS / DEFAULT_CHANNEL), which is what the release
+          # will publish.
+          CHANNELS=$(yq '.annotations["operators.operatorframework.io.bundle.channels.v1"]' bundle/metadata/annotations.yaml)
+          DEFAULT_CHANNEL=$(yq '.annotations["operators.operatorframework.io.bundle.channel.default.v1"]' bundle/metadata/annotations.yaml)
+          if [[ -z "${CHANNELS}" || "${CHANNELS}" == "null" ]]; then
+            echo "::error::Could not read bundle channels from bundle/metadata/annotations.yaml"
+            exit 1
+          fi
+          echo "Bundle channels: ${CHANNELS} (default: ${DEFAULT_CHANNEL:-<none>})"
+
+          make opm
+          args=(
+            --bundle-image "${BUNDLE_IMG}"
+            --csv-file bundle/manifests/sailoperator.clusterserviceversion.yaml
+            --version "${VERSION}"
+            --channels "${CHANNELS}"
+            --output-dir catalog-fbc
+            --opm bin/opm
+            --opm-base-image "quay.io/operator-framework/opm:${OPM_VERSION:-latest}"
+          )
+          if [[ -n "${PREVIOUS_VERSION}" ]]; then
+            args+=(--replaces "${PREVIOUS_VERSION}")
+          else
+            echo "::warning::PREVIOUS_VERSION is empty; the catalog will have no replaces edge"
+          fi
+          if [[ -n "${DEFAULT_CHANNEL}" && "${DEFAULT_CHANNEL}" != "null" ]]; then
+            args+=(--default-channel "${DEFAULT_CHANNEL}")
+          fi
+          ./hack/operatorhub/generate-fbc.sh "${args[@]}"
+
+          docker build -f catalog-fbc/catalog.Dockerfile -t "${CATALOG_IMG}" catalog-fbc
+          docker push "${CATALOG_IMG}"
+
+          # The Subscription channel: the bundle default channel if set, else
+          # the first of the channel list.
+          SUB_CHANNEL="${DEFAULT_CHANNEL}"
+          if [[ -z "${SUB_CHANNEL}" || "${SUB_CHANNEL}" == "null" ]]; then
+            SUB_CHANNEL="${CHANNELS%%,*}"
+          fi
+
+          # The upgrade scenario needs the previous version; without it (e.g.
+          # on main) only a fresh install is tested.
+          UPGRADE_FROM=""
+          if [[ "${TEST_UPGRADE}" == "true" && -n "${PREVIOUS_VERSION}" ]]; then
+            UPGRADE_FROM="${PREVIOUS_VERSION}"
+          fi
+
+          {
+            echo "catalog_img=${CATALOG_IMG}"
+            echo "channel=${SUB_CHANNEL}"
+            echo "version=${VERSION}"
+            echo "upgrade_from=${UPGRADE_FROM}"
+          } >> "$GITHUB_OUTPUT"
+
+  e2e:
+    name: e2e olm openshift local
+    needs: [preflight, build-push, catalog]
+    # ubuntu-latest is Ubuntu 26.04, where qemu-kvm is only a virtual package.
+    # crc-org/crc-github-action@v1 installs qemu-kvm and fails before the cluster starts.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Start CRC OpenShift cluster
+        uses: crc-org/crc-github-action@v1
+        with:
+          pull-secret: ${{ secrets.CRC_PULL_SECRET }}
+          preset: openshift
+
+      - name: Prepare CRC for E2E tests
+        run: |
+          set -euo pipefail
+          echo "=== Node resources before prep ==="
+          oc describe node | sed -n '/Allocatable:/,/Allocated resources:/p;/Allocated resources:/,/Events:/p' || true
+
+          # Marketplace catalog pods are not needed: the test catalog is a
+          # dedicated CatalogSource in the sail-operator namespace. They often
+          # sit in ImagePullBackOff while consuming request budget on small
+          # CRC nodes.
+          oc scale deployment -n openshift-marketplace --all --replicas=0 || true
+          oc delete pods -n openshift-marketplace --all --force --grace-period=0 || true
+
+          echo "Waiting for cluster operators to settle..."
+          for i in $(seq 1 30); do
+            if oc wait clusteroperator --all --for=condition=Available=True --for=condition=Progressing=False --for=condition=Degraded=False --timeout=30s 2>/dev/null; then
+              echo "Cluster operators stable"
+              break
+            fi
+            echo "attempt ${i}/30: clusteroperators not stable yet"
+            sleep 10
+          done
+
+          echo "=== Node resources after prep ==="
+          oc describe node | sed -n '/Allocated resources:/,/Events:/p' || true
+          oc get pods -A | grep -v Running | grep -v Completed || true
+
+      - name: Run OLM E2E tests
+        env:
+          TEST_TIER: ${{ inputs.test_tier || 'smoke' }}
+          BUILD_IMAGE: ${{ needs.preflight.outputs.image }}
+          CATALOG_IMG: ${{ needs.catalog.outputs.catalog_img }}
+          CHANNEL: ${{ needs.catalog.outputs.channel }}
+          OPERATOR_VERSION: ${{ needs.catalog.outputs.version }}
+          UPGRADE_FROM_VERSION: ${{ needs.catalog.outputs.upgrade_from }}
+          OPERATOR_TAG: ${{ needs.build-push.outputs.tag }}
+          WORKSPACE: ${{ github.workspace }}
+          ARTIFACTS_ROOT: ${{ github.workspace }}/artifacts
+        run: |
+          set -euo pipefail
+          if ! tests/e2e/olm-e2e-ci.sh "${TEST_TIER}"; then
+            echo "::error::OLM E2E tier ${TEST_TIER} failed; capturing cluster snapshot"
+            {
+              echo "=== pods -A ==="
+              oc get pods -A -o wide || true
+              echo "=== OLM resources ==="
+              oc get catalogsource,operatorgroup,subscription,installplan,csv -n sail-operator -o wide || true
+              oc describe csv -n sail-operator || true
+              echo "=== sail-operator ==="
+              oc get all,events -n sail-operator -o wide || true
+              oc describe deploy -n sail-operator || true
+              echo "=== istio-cni / istio-system / ztunnel ==="
+              oc get all,istiocni,istio,ztunnel -A || true
+              echo "=== node allocated ==="
+              oc describe node | sed -n '/Allocated resources:/,/Events:/p' || true
+            } | tee "${ARTIFACTS_ROOT}/cluster-snapshot.txt"
+            exit 1
+          fi
+
+      - name: Print OpenShift version
+        if: always()
+        run: oc version
+
+      - name: Debug cluster state on failure
+        if: failure()
+        run: |
+          echo "=== Nodes ==="
+          oc get nodes -o wide || true
+          echo "=== All pods ==="
+          oc get pods -A || true
+          echo "=== sail-operator pod describe ==="
+          oc describe pods -n sail-operator || true
+          echo "=== sail-operator logs ==="
+          oc logs -n sail-operator -l app.kubernetes.io/part-of=sailoperator --tail=100 || true
+          echo "=== Events ==="
+          oc get events -A --sort-by='.lastTimestamp' | tail -50 || true
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-olm-${{ inputs.test_tier || 'smoke' }}
+          path: ${{ github.workspace }}/artifacts/
+          if-no-files-found: warn

@@ -1,6 +1,8 @@
 - [ ] Release preparations
     - [ ] Add Istio versions: ADD_ISTIO_PR_URL (done automatically via `update-deps` automator on `RELEASE_BRANCH`, or do manually via `/add-istio-version` claude command)
     - [ ] Run the [Release preparation](REPO_URL/actions/workflows/release-prep.yaml) workflow on `RELEASE_BRANCH` (creates 1 PR with 3 commits: VERSION/PREVIOUS_VERSION bump, pin Istio Go deps + `make gen`, changelog via `hack/update-changelog.sh`). Review and merge.
+- [ ] Run the [OLM E2E](REPO_URL/actions/workflows/olm-e2e-sail.yaml) GH action to validate the operator bundle, catalog and upgrade path
+    - Use `RELEASE_BRANCH`. The workflow builds a test catalog (FBC) from the generated bundle, installs the previous released version via OLM (CatalogSource + Subscription) on a CRC OpenShift cluster, upgrades it to the new version through the catalog's replaces edge and runs the e2e tests against it. It also verifies PREVIOUS_VERSION against the published community catalog.
 - [ ] Run the [Release workflow](REPO_URL/actions/workflows/release.yaml) GH action
     - Use `RELEASE_BRANCH` and set the Draft release checkbox so it's possible to edit the draft release before publishing.
 - [ ] Verify the operator was published to the operator hub
