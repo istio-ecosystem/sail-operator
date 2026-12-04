@@ -19,7 +19,6 @@ import (
 	"fmt"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
-	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"github.com/istio-ecosystem/sail-operator/pkg/istiovalues"
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
@@ -86,7 +85,7 @@ func (r *ZTunnelReconciler) ComputeValues(
 	}
 
 	// Apply image digests from configuration, if not already set by user
-	userValues = istiovalues.ApplyZTunnelImageDigests(resolvedVersion, userValues, config.Config)
+	userValues = istiovalues.ApplyZTunnelImageDigests(resolvedVersion, userValues, r.cfg.OperatorConfig)
 
 	// apply fips values
 	istiovalues.ApplyZTunnelFipsValues(userValues, resolvedVersion)
