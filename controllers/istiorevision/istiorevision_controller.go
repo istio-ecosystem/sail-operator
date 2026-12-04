@@ -19,9 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/go-logr/logr"
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartdrift"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
 	"github.com/istio-ecosystem/sail-operator/pkg/enqueuelogger"
@@ -62,15 +65,20 @@ type Reconciler struct {
 	client.Client
 	Config       config.ReconcilerConfig
 	Scheme       *runtime.Scheme
-	ChartManager *helm.ChartManager
+	ChartManager helm.ChartReconciler
+
+	chartState        *chartstate.StateStore
+	chartFingerprints *chartstate.FingerprintCache
 }
 
-func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager *helm.ChartManager) *Reconciler {
+func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager helm.ChartReconciler) *Reconciler {
 	return &Reconciler{
-		Config:       cfg,
-		Client:       client,
-		Scheme:       scheme,
-		ChartManager: chartManager,
+		Config:            cfg,
+		Client:            client,
+		Scheme:            scheme,
+		ChartManager:      chartManager,
+		chartState:        chartstate.NewStateStore(chartstate.DefaultBackstopInterval),
+		chartFingerprints: chartstate.NewFingerprintCache(cfg.ResourceFS),
 	}
 }
 
@@ -88,40 +96,52 @@ func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *ru
 func (r *Reconciler) Reconcile(ctx context.Context, rev *v1.IstioRevision) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
-	reconcileErr := r.doReconcile(ctx, rev)
+	result, reconcileErr := r.doReconcile(ctx, rev)
 
 	log.Info("Reconciliation done. Updating status.")
 	statusErr := r.updateStatus(ctx, rev, reconcileErr)
 
-	return ctrl.Result{}, errors.Join(reconcileErr, statusErr)
+	return result, errors.Join(reconcileErr, statusErr)
 }
 
-func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) error {
+func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 	istiodReconciler := r.newIstiodReconciler()
 
 	// CRD-specific validations
 	if err := r.validateRevisionConsistency(rev); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 	if err := r.validateNoTagConflict(ctx, rev); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
 	revVersion, err := istioversion.Resolve(rev.Spec.Version)
 	if err != nil {
 		if istioversion.IsEOLVersion(rev.Spec.Version) {
-			return reconciler.NewValidationError(fmt.Sprintf("IstioRevision version %q is EOL and cannot be installed", rev.Spec.Version))
+			return ctrl.Result{}, reconciler.NewValidationError(fmt.Sprintf("IstioRevision version %q is EOL and cannot be installed", rev.Spec.Version))
 		}
-		return fmt.Errorf("failed to resolve Istio version %s: %w", rev.Spec.Version, err)
+		return ctrl.Result{}, fmt.Errorf("failed to resolve Istio version %s: %w", rev.Spec.Version, err)
 	}
 
 	// General validations
 	if err := istiodReconciler.Validate(ctx, revVersion, rev.Spec.Namespace, rev.Spec.Values); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
-	log.Info("Installing Helm chart")
+	decision, err := r.decideChartApply(ctx, rev, revVersion)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !decision.Apply {
+		// Nothing that determines the rendered charts has changed and no resource they own
+		// has reported an event, so rendering them again cannot produce anything new. Status
+		// is still recomputed by the caller; only the Helm work is skipped.
+		log.V(2).Info("Skipping Helm chart installation; no change since last apply")
+		return ctrl.Result{RequeueAfter: decision.RequeueAfter}, nil
+	}
+
+	log.Info("Installing Helm chart", "reason", decision.Reason)
 	ownerReference := metav1.OwnerReference{
 		APIVersion:         v1.GroupVersion.String(),
 		Kind:               v1.IstioRevisionKind,
@@ -130,12 +150,49 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) err
 		Controller:         new(true),
 		BlockOwnerDeletion: new(true),
 	}
-	return istiodReconciler.Install(ctx, revVersion, rev.Spec.Namespace, rev.Spec.Values, rev.Name, &ownerReference)
+	if err := istiodReconciler.Install(ctx, revVersion, rev.Spec.Namespace, rev.Spec.Values, rev.Name, &ownerReference); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	// Only a successful install retires the attempt. A failed one leaves the recorded state
+	// untouched, so the next reconciliation decides to apply again for the same reason.
+	r.chartState.RecordSuccess(decision, time.Now())
+	return ctrl.Result{RequeueAfter: chartstate.DefaultBackstopInterval}, nil
+}
+
+func (r *Reconciler) decideChartApply(ctx context.Context, rev *v1.IstioRevision, version string) (chartstate.Decision, error) {
+	fingerprint, err := r.chartFingerprints.Fingerprint(chartPathsForRevision(rev.Name, version))
+	if err != nil {
+		return chartstate.Decision{}, err
+	}
+
+	inputHash, err := chartstate.HashInputs(chartRenderInputsForRevision(r.Config, rev, version, fingerprint))
+	if err != nil {
+		return chartstate.Decision{}, fmt.Errorf("failed to hash chart inputs: %w", err)
+	}
+
+	decision := r.chartState.Decide(time.Now(), rev.Name, inputHash)
+	if decision.Apply {
+		return decision, nil
+	}
+
+	reason, err := chartstate.ReleaseApplyReason(ctx, r.ChartManager, releasesForRevision(r.Config.OperatorNamespace, rev))
+	if err != nil {
+		return chartstate.Decision{}, err
+	}
+	if reason != chartstate.ReasonNone {
+		return decision.ApplyFor(reason), nil
+	}
+	return decision, nil
 }
 
 func (r *Reconciler) Finalize(ctx context.Context, rev *v1.IstioRevision) error {
 	istiodReconciler := r.newIstiodReconciler()
-	return istiodReconciler.Uninstall(ctx, rev.Spec.Namespace, rev.Name)
+	if err := istiodReconciler.Uninstall(ctx, rev.Spec.Namespace, rev.Name); err != nil {
+		return err
+	}
+	r.chartState.Forget(rev.Name)
+	return nil
 }
 
 func (r *Reconciler) newIstiodReconciler() *sharedreconcile.IstiodReconciler {
@@ -225,9 +282,14 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// mainObjectHandler handles the IstioRevision watch events
 	mainObjectHandler := wrapEventHandler(logger, &handler.EnqueueRequestForObject{})
 
-	// ownedResourceHandler handles resources that are owned by the IstioRevision CR
-	ownedResourceHandler := wrapEventHandler(logger,
-		handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevision{}, handler.OnlyControllerOwner()))
+	// ownedResourceHandler handles resources that are owned by the IstioRevision CR.
+	// These are the resources the Helm charts create, so besides enqueueing the owning
+	// revision, an event here is the signal that the charts have to be applied again to
+	// repair whatever changed.
+	ownedResourceHandler := chartdrift.NewMarkingHandler(
+		wrapEventHandler(logger,
+			handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevision{}, handler.OnlyControllerOwner())),
+		r.chartState.MarkDirty)
 
 	// nsHandler triggers reconciliation in two cases:
 	// - when a namespace that is referenced in IstioRevision.spec.namespace is
@@ -251,7 +313,11 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 	// endpointSliceHandler triggers reconciliation if the EndpointSlice is owned directly by an IstioRevision,
 	// or if it's owned by an Endpoints object which in turn is owned by an IstioRevision.
-	endpointSliceHandler := wrapEventHandler(logger, handler.EnqueueRequestsFromMapFunc(r.mapEndpointSliceToReconcileRequests))
+	// EndpointSlices are created by the istiod chart, so like the other owned resources their
+	// events mark the revision for a Helm apply.
+	endpointSliceHandler := chartdrift.NewMarkingHandler(
+		wrapEventHandler(logger, handler.EnqueueRequestsFromMapFunc(r.mapEndpointSliceToReconcileRequests)),
+		r.chartState.MarkDirty)
 
 	b := ctrl.NewControllerManagedBy(mgr).
 		WithOptions(controller.Options{

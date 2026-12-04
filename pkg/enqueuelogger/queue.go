@@ -22,13 +22,22 @@ import (
 )
 
 // AdditionNotifierQueue is a queue that calls an onAdd function whenever an item is added to the queue.
-// It is meant to be used in conjunction with EnqueueEventLogger to log items enqueued by a handler.
+// It lets a caller observe which items a handler enqueues for an event, without having to
+// reimplement the handler's own mapping from the event's object to those items.
 type AdditionNotifierQueue struct {
 	workqueue.TypedRateLimitingInterface[reconcile.Request]
 	onAdd func(item reconcile.Request)
 }
 
 var _ workqueue.TypedRateLimitingInterface[reconcile.Request] = &AdditionNotifierQueue{}
+
+// NewAdditionNotifierQueue returns a queue that delegates to q and calls onAdd for every item
+// added to it.
+func NewAdditionNotifierQueue(
+	q workqueue.TypedRateLimitingInterface[reconcile.Request], onAdd func(item reconcile.Request),
+) *AdditionNotifierQueue {
+	return &AdditionNotifierQueue{TypedRateLimitingInterface: q, onAdd: onAdd}
+}
 
 func (q *AdditionNotifierQueue) Add(item reconcile.Request) {
 	q.TypedRateLimitingInterface.Add(item)
