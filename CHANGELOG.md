@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 The changelog for the next version is compiled from the YAML files in the
 `changelog/` directory at release time, and the files are deleted afterwards.
 
+## v1.31.4 - 2026-12-03
+
+### Added
+- Add support for Istio 1.31.5 and 1.30.9
+
+### Fixed
+- Fix operator metrics scraping when installed outside openshift-operators ([#2591](https://github.com/istio-ecosystem/sail-operator/issues/2591))
+  The ServiceMonitor shipped in the OLM bundle hard-coded the metrics Service's
+  namespace in its TLS server name, so Prometheus rejected the operator's
+  serving certificate when the operator was installed in any other namespace.
+  The scrape address is now derived from Kubernetes discovery metadata, and the
+  CA is read from a ConfigMap populated by the OpenShift service CA operator.
+
 ## v1.31.3 - 2026-11-10
 
 ### Added
