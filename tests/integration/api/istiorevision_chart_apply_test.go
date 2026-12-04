@@ -18,6 +18,8 @@ package integration
 
 import (
 	"context"
+	"strconv"
+	"sync/atomic"
 	"time"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
@@ -31,11 +33,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// This suite runs against a real API server and the real Helm chart manager, which is the
-// point of it: the resources the charts create come back carrying everything the API server
-// defaulted and everything Helm stamped on them, and none of that is in the rendered
-// manifest. A fake client defaults nothing, so it cannot tell a converged control plane
-// from a drifted one.
 var _ = Describe("IstioRevision Helm chart reconciliation", Label("istiorevision"), Ordered, func() {
 	SetDefaultEventuallyPollingInterval(time.Second)
 	SetDefaultEventuallyTimeout(30 * time.Second)
@@ -80,8 +77,6 @@ var _ = Describe("IstioRevision Helm chart reconciliation", Label("istiorevision
 	It("doesn't re-apply the charts when nothing changed", func() {
 		waitForInFlightReconcileToFinish()
 
-		// Reconciliations keep arriving from the watches this controller has on the
-		// resources the charts own; none of them can change what the charts render.
 		expectNoChartApply(func() {
 			forceReconcile(ctx, revKey)
 			waitForInFlightReconcileToFinish()
@@ -133,9 +128,6 @@ var _ = Describe("IstioRevision Helm chart reconciliation", Label("istiorevision
 	It("restores an edited chart-owned resource", func() {
 		waitForInFlightReconcileToFinish()
 
-		// A ConfigMap has no generation and no status of its own, so nothing about this
-		// edit is visible to a filter that watches metadata.generation. It also happens to
-		// hold the mesh configuration, which makes it the edit that matters most.
 		Step("Editing the istiod ConfigMap")
 		configMapKey := client.ObjectKey{Name: "istio-" + revName, Namespace: istioNamespace}
 		configMap := &corev1.ConfigMap{}
@@ -154,9 +146,6 @@ var _ = Describe("IstioRevision Helm chart reconciliation", Label("istiorevision
 	It("restores an edited chart-owned Deployment", func() {
 		waitForInFlightReconcileToFinish()
 
-		// The image, not the replica count: the chart renders spec.replicas only when
-		// autoscaling is off, so with the default values Helm does not manage it and an
-		// out-of-band scale is not drift at all.
 		Step("Changing the istiod image out of band")
 		istiod := &appsv1.Deployment{}
 		Expect(k8sClient.Get(ctx, istiodKey, istiod)).To(Succeed())
@@ -184,8 +173,6 @@ var _ = Describe("IstioRevision Helm chart reconciliation", Label("istiorevision
 	})
 })
 
-// expectNoChartApply asserts that the action, and the reconciliations it triggers, perform
-// no Helm render or apply.
 func expectNoChartApply(action func()) {
 	before := chartApplies.count()
 
@@ -198,6 +185,8 @@ func expectNoChartApply(action func()) {
 
 // forceReconcile triggers a reconciliation without changing anything that determines the
 // rendered charts, the way a watch on an unrelated resource would.
+var forceReconcileSequence atomic.Uint64
+
 func forceReconcile(ctx context.Context, key client.ObjectKey) {
 	Eventually(func(g Gomega) {
 		latest := &v1.IstioRevision{}
@@ -205,7 +194,7 @@ func forceReconcile(ctx context.Context, key client.ObjectKey) {
 		if latest.Labels == nil {
 			latest.Labels = map[string]string{}
 		}
-		latest.Labels["test.sailoperator.io/nudge"] = metav1.Now().Format("150405.000000000")
+		latest.Labels["test.sailoperator.io/force-reconcile"] = strconv.FormatUint(forceReconcileSequence.Add(1), 10)
 		g.Expect(k8sClient.Update(ctx, latest)).To(Succeed())
 	}).Should(Succeed())
 }
