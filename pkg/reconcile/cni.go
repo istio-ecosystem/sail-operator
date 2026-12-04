@@ -87,9 +87,14 @@ func (r *CNIReconciler) ComputeValues(
 		return nil, fmt.Errorf("failed to apply vendor defaults: %w", err)
 	}
 
+	userHelmValues, err := helm.FromValues(userValues)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert user values: %w", err)
+	}
+
 	// Apply userValues on top of defaultValues from profiles
 	mergedHelmValues, err := istiovalues.ApplyProfilesAndPlatform(
-		r.cfg.ResourceFS, resolvedVersion, r.cfg.Platform, r.cfg.DefaultProfile, profile, helm.FromValues(userValues))
+		r.cfg.ResourceFS, resolvedVersion, r.cfg.Platform, r.cfg.DefaultProfile, profile, userHelmValues)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply profile: %w", err)
 	}

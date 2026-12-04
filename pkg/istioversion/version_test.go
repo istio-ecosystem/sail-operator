@@ -387,8 +387,9 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "false")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		assert.Equal(t, "v1.26.0", version.Name)
 	})
 
@@ -400,8 +401,9 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "false")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		assert.Equal(t, "v1.25.0", version.Name)
 	})
 
@@ -414,8 +416,9 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "true")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		assert.Equal(t, "v1.29.0", version.Name)
 	})
 
@@ -427,8 +430,9 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "true")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		assert.Equal(t, "v1.28.0", version.Name)
 	})
 
@@ -440,8 +444,9 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "false")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		assert.Equal(t, "v1.21.0", version.Name)
 	})
 
@@ -453,8 +458,9 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "true")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		assert.Equal(t, "v1.25.0", version.Name)
 	})
 
@@ -467,9 +473,20 @@ func TestGetLatestAmbientVersion(t *testing.T) {
 		}
 		t.Setenv("FIPS_CLUSTER", "false")
 
-		version := GetLatestAmbientVersion()
+		version, err := GetLatestAmbientVersion()
 
+		assert.NoError(t, err)
 		// Should return latest patch of latest minor version
 		assert.Equal(t, "v1.25.3", version.Name)
+	})
+
+	t.Run("empty list returns error", func(t *testing.T) {
+		List = []VersionInfo{}
+		t.Setenv("FIPS_CLUSTER", "false")
+
+		_, err := GetLatestAmbientVersion()
+
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "no Istio versions available")
 	})
 }

@@ -113,7 +113,15 @@ func optionsEqual(a, b Options) bool {
 		!openShiftTLSEqual(a.OpenShiftTLS, b.OpenShiftTLS) {
 		return false
 	}
-	return reflect.DeepEqual(helm.FromValues(a.Values), helm.FromValues(b.Values))
+	aVals, err := helm.FromValues(a.Values)
+	if err != nil {
+		return false
+	}
+	bVals, err := helm.FromValues(b.Values)
+	if err != nil {
+		return false
+	}
+	return reflect.DeepEqual(aVals, bVals)
 }
 
 func openShiftTLSEqual(a, b *config.OpenShiftTLS) bool {
