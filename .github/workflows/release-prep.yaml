@@ -1,0 +1,148 @@
+name: Release preparation
+
+# Manually triggered by the Release Manager on a release-X.Y branch after the
+# new Istio patch version(s) landed in pkg/istioversion/versions.yaml (either
+# via the update-deps automator or the /add-istio-version command).
+#
+# hack/release-prep.sh does the actual work (it can also be run locally) and
+# creates up to three commits:
+#   1) Bump VERSION and PREVIOUS_VERSION in Makefile.core.mk
+#   2) Pin istio.io/* Go deps to the latest Istio release tag of the branch and run make gen
+#   3) Collect changelog fragments into CHANGELOG.md via hack/update-changelog.sh
+# This workflow pushes them to the bot fork (GIT_USER) and opens one PR.
+#
+# Re-running is safe: the prep branch is recreated from release-X.Y and force-pushed,
+# and an already open PR is reused.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Target operator VERSION (e.g. 1.31.3). Default: next patch of VERSION in Makefile.core.mk, or VERSION itself while its release checklist issue is open"
+        required: false
+        type: string
+        default: ""
+      skip_catalog_check:
+        description: "Skip the check that VERSION is the latest version published in community-operators-prod (e.g. when testing in a fork)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  # contents: write is only used when GIT_USER/GIT_TOKEN are not set (e.g. in a
+  # fork used for testing) and the branch is pushed to this repository instead.
+  contents: write
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: release-prep-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref_name, 'release-')
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Configure git
+        run: |
+          git config user.name "sail-operator-bot"
+          git config user.email "sail-operator-bot@users.noreply.github.com"
+
+      - name: Prepare release commits
+        id: prep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_OVERRIDE: ${{ inputs.version }}
+          SKIP_CATALOG_CHECK: ${{ inputs.skip_catalog_check }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          args=(--release-branch "${RELEASE_BRANCH}" --repo "${GITHUB_REPOSITORY}")
+          if [[ -n "${VERSION_OVERRIDE}" ]]; then
+            args+=(--version "${VERSION_OVERRIDE}")
+          fi
+          if [[ "${SKIP_CATALOG_CHECK}" == "true" ]]; then
+            args+=(--skip-catalog-check)
+          fi
+          ./hack/release-prep.sh "${args[@]}"
+
+      - name: Push to fork and open PR
+        env:
+          # The PR is opened from the bot fork, like the update-deps automator does.
+          # Without GIT_USER/GIT_TOKEN (e.g. in a fork used for testing) the branch is
+          # pushed to this repository with GITHUB_TOKEN; such PRs do not trigger CI.
+          GIT_USER: ${{ secrets.GIT_USER }}
+          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+          FALLBACK_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.prep.outputs.target }}
+          PREVIOUS: ${{ steps.prep.outputs.previous }}
+          ISTIO_VERSION: ${{ steps.prep.outputs.istio_version }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          REPO="${GITHUB_REPOSITORY}"
+          git log --oneline "origin/${RELEASE_BRANCH}..HEAD"
+          git diff --stat "origin/${RELEASE_BRANCH}"
+
+          if [[ -z "$(git log --oneline "origin/${RELEASE_BRANCH}..HEAD")" ]]; then
+            echo "::notice::Nothing to do; ${RELEASE_BRANCH} is already prepared for ${TARGET}"
+            exit 0
+          fi
+
+          # Must not match the release-* pattern used by push-triggered workflows.
+          BRANCH="prepare-release-${TARGET}"
+          if [[ -n "${GIT_USER}" && -n "${GIT_TOKEN}" ]]; then
+            export GH_TOKEN="${GIT_TOKEN}"
+            HEAD_OWNER="${GIT_USER}"
+            PUSH_URL="https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/${REPO#*/}.git"
+          else
+            echo "::warning::GIT_USER/GIT_TOKEN not set; pushing ${BRANCH} to ${REPO} with GITHUB_TOKEN (CI will not run on the PR)"
+            export GH_TOKEN="${FALLBACK_TOKEN}"
+            HEAD_OWNER="${GITHUB_REPOSITORY_OWNER}"
+            PUSH_URL="origin"
+          fi
+
+          git push --force "${PUSH_URL}" "HEAD:refs/heads/${BRANCH}"
+
+          # skip-changelog: the PR collects the changelog fragments into CHANGELOG.md
+          # and must not need a fragment of its own (see changelog-check.yaml).
+          gh label create release --repo "${REPO}" --description "Release checklist / process" --color "0E8A16" >/dev/null 2>&1 || true
+          gh label create skip-changelog --repo "${REPO}" --description "PR does not need a changelog fragment" --color "EDEDED" >/dev/null 2>&1 || true
+
+          EXISTING_PR=$(gh pr list --repo "${REPO}" --head "${BRANCH}" --base "${RELEASE_BRANCH}" --state open \
+            --json url,headRepositoryOwner \
+            --jq ".[] | select(.headRepositoryOwner.login == \"${HEAD_OWNER}\") | .url" | head -1)
+          if [[ -n "${EXISTING_PR}" ]]; then
+            gh pr edit "${EXISTING_PR}" --repo "${REPO}" --add-label release,skip-changelog
+            echo "::notice::Updated existing PR ${EXISTING_PR}"
+            exit 0
+          fi
+
+          BODY_FILE=$(mktemp)
+          cat > "${BODY_FILE}" <<EOF
+          Release preparation for Sail Operator **${TARGET}** on \`${RELEASE_BRANCH}\`.
+
+          Commits:
+          1. Bump \`VERSION\` to \`${TARGET}\` and \`PREVIOUS_VERSION\` to \`${PREVIOUS}\`
+          2. Pin \`istio.io/istio\`, \`istio.io/client-go\` and \`istio.io/api\` to Istio \`${ISTIO_VERSION}\` and run \`make gen\`
+          3. Collect changelog fragments into \`CHANGELOG.md\` (\`hack/update-changelog.sh ${TARGET}\`)
+
+          Created by the [Release preparation](https://github.com/${REPO}/actions/workflows/release-prep.yaml) workflow (\`hack/release-prep.sh\`).
+          EOF
+
+          gh pr create --repo "${REPO}" --base "${RELEASE_BRANCH}" --head "${HEAD_OWNER}:${BRANCH}" \
+            --title "[${RELEASE_BRANCH}] Prepare release ${TARGET}" \
+            --body-file "${BODY_FILE}" \
+            --label release \
+            --label skip-changelog
