@@ -396,22 +396,20 @@ func (r *Reconciler) mapPodToReconcileRequest(ctx context.Context, pod client.Ob
 }
 
 func (r *Reconciler) mapOperatorResourceToReconcileRequest(ctx context.Context, obj client.Object) []reconcile.Request {
-	var revisionName string
-	if i, ok := obj.(*v1.Istio); ok && i.Status.ActiveRevisionName != "" {
-		revisionName = i.Status.ActiveRevisionName
-	} else if rev, ok := obj.(*v1.IstioRevision); ok {
-		revisionName = rev.Name
-	} else {
+	switch obj.(type) {
+	case *v1.Istio, *v1.IstioRevision:
+	default:
 		return nil
 	}
+	log := logf.FromContext(ctx)
 	tags := v1.IstioRevisionTagList{}
-	err := r.Client.List(ctx, &tags, &client.ListOptions{})
-	if err != nil {
+	if err := r.Client.List(ctx, &tags, &client.ListOptions{}); err != nil {
+		log.Error(err, "failed to list IstioRevisionTags")
 		return nil
 	}
 	requests := []reconcile.Request{}
 	for _, tag := range tags.Items {
-		if tag.Status.IstioRevision == revisionName {
+		if revision.ReferencesOperatorResource(ctx, r.Client, &tag.Spec.TargetRef, tag.Status.IstioRevision, obj) {
 			requests = append(requests, reconcile.Request{Name: tag.Name})
 		}
 	}

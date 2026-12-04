@@ -107,3 +107,32 @@ func GetIstioRevisionFromTargetReference(ctx context.Context, client client.Clie
 	}
 	return &rev, nil
 }
+
+// ReferencesOperatorResource reports whether a resource with the given targetRef and
+// statusRevision references the watched Istio or IstioRevision object.
+func ReferencesOperatorResource(ctx context.Context, c client.Client, targetRef *v1.TargetReference, statusRevision string, obj client.Object) bool {
+	switch o := obj.(type) {
+	case *v1.Istio:
+		if targetRef != nil && targetRef.Kind == v1.IstioKind && targetRef.Name == o.Name {
+			return true
+		}
+		return o.Status.ActiveRevisionName != "" && statusRevision == o.Status.ActiveRevisionName
+	case *v1.IstioRevision:
+		if statusRevision != "" && statusRevision == o.Name {
+			return true
+		}
+		if targetRef == nil {
+			return false
+		}
+		if targetRef.Kind == v1.IstioRevisionKind {
+			return targetRef.Name == o.Name
+		}
+		if targetRef.Kind == v1.IstioKind {
+			i := v1.Istio{}
+			if err := c.Get(ctx, types.NamespacedName{Name: targetRef.Name}, &i); err == nil {
+				return i.Status.ActiveRevisionName == o.Name
+			}
+		}
+	}
+	return false
+}
