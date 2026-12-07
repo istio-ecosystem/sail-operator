@@ -6279,6 +6279,11 @@ func (in *ZTunnelConfig) DeepCopyInto(out *ZTunnelConfig) {
 		*out = new(corev1.Affinity)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.TrustBundleName != nil {
+		in, out := &in.TrustBundleName, &out.TrustBundleName
+		*out = new(string)
+		**out = **in
+	}
 	if in.ResourceName != nil {
 		in, out := &in.ResourceName, &out.ResourceName
 		*out = new(string)

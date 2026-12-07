@@ -66,6 +66,8 @@ type ZTunnelConfig struct {
 	Network *string `json:"network,omitempty"`
 	// K8s affinity to set on the ztunnel Pods. Can be used to exclude ztunnel from being scheduled on specified nodes.
 	Affinity *k8sv1.Affinity `json:"affinity,omitempty"`
+	// trustBundleName, if set, will override the name of the trust bundle secret. If not set, will default to "root-cert".
+	TrustBundleName *string `json:"trustBundleName,omitempty"`
 	// resourceName, if set, will override the naming of resources. If not set, will default to the release name.
 	// It is recommended to not set this; this is primarily for backwards compatibility.
 	ResourceName *string `json:"resourceName,omitempty"`
