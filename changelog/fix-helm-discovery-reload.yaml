@@ -1,0 +1,9 @@
+category: changed
+title: Replace Helm RESTMapper with apiutil.NewDynamicRESTMapper
+description: |
+  Replaced the Helm RESTMapper with apiutil.NewDynamicRESTMapper to improve
+  dynamic REST mapping capabilities and allow HELM to better handle resource
+  discovery and mapping in Kubernetes clusters.
+  This change allows Helm charts deployments for CRDs that being installed
+  during controller runtime and allows discovery of these CRDs from resources
+  deployment.
