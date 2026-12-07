@@ -55,8 +55,6 @@ var _ = Describe("Perses dashboards", Label("perses"), Ordered, Serial, func() {
 
 		ensureOperatorPersesDashboards(ctx, false)
 		Expect(deleteAllPersesDashboards(ctx)).To(Succeed())
-		Expect(installer.RolloutRestartOperator(operatorDeployment)).To(Succeed())
-		Eventually(deploymentIsRolledOut).WithArguments(ctx, operatorNamespace, operatorDeployment).Should(BeTrue())
 
 		Eventually(func(g Gomega) {
 			items, err := listPersesDashboards(ctx)
@@ -99,7 +97,6 @@ var _ = Describe("Perses dashboards", Label("perses"), Ordered, Serial, func() {
 func ensureOperatorPersesDashboards(ctx context.Context, wantEnabled bool) {
 	if isOLM {
 		Expect(wantEnabled).To(BeTrue(), "the OLM bundle must enable Perses dashboards")
-		Expect(installer.RolloutRestartOperator(operatorDeployment)).To(Succeed())
 	} else {
 		Expect(installer.SetOperatorPersesDashboards(wantEnabled)).To(Succeed())
 	}
