@@ -1491,6 +1491,11 @@ spec:
                               type: string
                           type: object
                         type: array
+                      trustBundleName:
+                        description: trustBundleName, if set, will override the name
+                          of the trust bundle secret. If not set, will default to
+                          "root-cert".
+                        type: string
                       updateStrategy:
                         description: Defines the update strategy to use when the version
                           in the Ztunnel CR is updated.
@@ -5274,6 +5279,11 @@ spec:
                               type: string
                           type: object
                         type: array
+                      trustBundleName:
+                        description: trustBundleName, if set, will override the name
+                          of the trust bundle secret. If not set, will default to
+                          "root-cert".
+                        type: string
                       updateStrategy:
                         description: Defines the update strategy to use when the version
                           in the Ztunnel CR is updated.
