@@ -22,6 +22,7 @@ import (
 	"time"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	"github.com/istio-ecosystem/sail-operator/resources"
@@ -44,6 +45,21 @@ func TestWithCRDOwnershipLabel(t *testing.T) {
 	WithCRDOwnershipLabel("ingress.operator.openshift.io/owned", "true")(&o)
 	g.Expect(o.crdOwnershipLabelKey).To(Equal("ingress.operator.openshift.io/owned"))
 	g.Expect(o.crdOwnershipLabelValue).To(Equal("true"))
+}
+
+func TestWithOperatorConfig(t *testing.T) {
+	g := NewWithT(t)
+
+	expectedCfg := config.OperatorConfig{
+		ImageDigests: map[string]config.IstioImageConfig{
+			"v1.30.0": {
+				IstiodImage: "test-pilot",
+			},
+		},
+	}
+	o := libraryOptions{}
+	WithOperatorConfig(expectedCfg)(&o)
+	g.Expect(o.operatorConfig).To(Equal(expectedCfg))
 }
 
 func TestCRDOwnershipLabelEmptyValidation(t *testing.T) {
