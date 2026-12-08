@@ -253,24 +253,20 @@ func (r *Reconciler) mapNamespaceToReconcileRequest(ctx context.Context, ns clie
 }
 
 func (r *Reconciler) mapOperatorResourceToReconcileRequest(ctx context.Context, obj client.Object) []reconcile.Request {
-	log := logf.FromContext(ctx)
-	var revisionName string
-	if i, ok := obj.(*v1.Istio); ok && i.Status.ActiveRevisionName != "" {
-		revisionName = i.Status.ActiveRevisionName
-	} else if rev, ok := obj.(*v1.IstioRevision); ok {
-		revisionName = rev.Name
-	} else {
+	switch obj.(type) {
+	case *v1.Istio, *v1.IstioRevision:
+	default:
 		return nil
 	}
+	log := logf.FromContext(ctx)
 	ztunnels := v1.ZTunnelList{}
-	err := r.Client.List(ctx, &ztunnels)
-	if err != nil {
+	if err := r.Client.List(ctx, &ztunnels); err != nil {
 		log.Error(err, "failed to list ZTunnels")
 		return nil
 	}
 	requests := []reconcile.Request{}
 	for _, ztunnel := range ztunnels.Items {
-		if ztunnel.Status.IstioRevision == revisionName {
+		if revision.ReferencesOperatorResource(ctx, r.Client, ztunnel.Spec.TargetRef, ztunnel.Status.IstioRevision, obj) {
 			requests = append(requests, reconcile.Request{Name: ztunnel.Name})
 		}
 	}
