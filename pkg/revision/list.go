@@ -25,6 +25,9 @@ import (
 
 // ListOwned returns all IstioRevisions owned by the given owner.
 func ListOwned(ctx context.Context, cl client.Client, ownerUID types.UID) ([]v1.IstioRevision, error) {
+	if ownerUID == "" {
+		return nil, fmt.Errorf("owner UID cannot be empty")
+	}
 	revList := v1.IstioRevisionList{}
 	if err := cl.List(ctx, &revList); err != nil {
 		return nil, fmt.Errorf("list failed: %w", err)
@@ -41,7 +44,7 @@ func ListOwned(ctx context.Context, cl client.Client, ownerUID types.UID) ([]v1.
 
 func isOwnedRevision(rev v1.IstioRevision, ownerUID types.UID) bool {
 	if ownerUID == "" {
-		panic("resource has no UID; did you forget to set it in your test?")
+		return false
 	}
 	for _, owner := range rev.OwnerReferences {
 		if owner.UID == ownerUID {
