@@ -575,7 +575,7 @@ endif
 	@hack/gen-images-go.sh ${HELM_VALUES_FILE}
 
 .PHONY: update-istio
-update-istio: ## Update the Istio commit hash in the 'latest' entry in versions.yaml to the latest commit in the branch.
+update-istio: ## Add new Istio minors (stable or official pre-release), bump patches, and refresh the master/dev entry in versions.yaml.
 	@hack/update-istio.sh
 
 .PHONY: update-istio-samples
