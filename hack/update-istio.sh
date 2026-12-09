@@ -22,7 +22,7 @@ VERSIONS_YAML_FILE=${VERSIONS_YAML_FILE:-"versions.yaml"}
 VERSIONS_YAML_PATH=${VERSIONS_YAML_PATH:-"${VERSIONS_YAML_DIR}/${VERSIONS_YAML_FILE}"}
 # When true, print planned changes and leave versions.yaml untouched.
 DRY_RUN=${DRY_RUN:-false}
-# Optional newline-separated list of Istio release tags (for tests / offline dry-runs).
+# Optional newline-separated list of Istio release tags (for tests or offline dry-runs).
 ISTIO_RELEASES_FILE=${ISTIO_RELEASES_FILE:-}
 # When true, skip HTTP checks that charts are published (useful offline).
 SKIP_CHART_CHECK=${SKIP_CHART_CHECK:-false}
@@ -340,7 +340,7 @@ function latest_tag_for_minor() {
 
 # Discover minors newer than the highest non-EOL series in versions.yaml and
 # scaffold either their latest stable or (if none yet) latest official pre-release.
-# Also advances an already-scaffolded pre-release entry when a newer tag appears.
+# Also advances an already scaffolded pre-release entry when a newer tag appears.
 function update_new_minors() {
     local all_releases
     all_releases=$(get_all_releases)
@@ -348,7 +348,7 @@ function update_new_minors() {
     local highest
     highest=$(highest_supported_minor)
     if [[ -z "${highest}" ]]; then
-        echo "No non-EOL -latest aliases found in ${VERSIONS_YAML_PATH}; skipping new-minor detection."
+        echo "No non-EOL -latest aliases found in ${VERSIONS_YAML_PATH}; skipping new minor detection."
         return
     fi
     echo "Highest supported minor in versions.yaml: ${highest}"
@@ -368,7 +368,7 @@ function update_new_minors() {
             continue
         fi
         if [[ "${minor}" == "${highest}" ]]; then
-            # Same minor: only relevant if we previously added a pre-release and need to bump/replace it.
+            # Same minor: only relevant if we previously added a pre-release and need to bump or replace it.
             existing_prerelease=$(existing_prerelease_for_minor "${minor}")
             if [[ -z "${existing_prerelease}" ]]; then
                 continue
