@@ -74,10 +74,19 @@ After all updates, the script runs `make gen` to regenerate CRDs, manifests, and
 
 ### 2. Update Istio Versions
 
-Called by the update-deps workflow (not a standalone workflow), this script performs two types of Istio version tracking:
+Called by the update-deps workflow (not a standalone workflow), this script performs three types of Istio version tracking:
 
-- **Stable releases:** Queries the GitHub releases API for `istio/istio`, compares against versions in `versions.yaml`, and adds new patch releases when found. Updates the `vX.Y-latest` alias to point to the newest patch.
-- **Pre-release (dev) builds:** Checks the upstream branch for new commits, waits for build artifacts to appear on GCS (`istio-build/dev/`), and updates the dev version entry with the new commit hash, version string, and chart URLs. Updates the `master` alias accordingly.
+- **New minor series (stable or official pre-release):** Detects Istio minors newer than the highest non-EOL `vX.Y-latest` alias in `versions.yaml`. If the new minor already has a stable release, the latest patch is added at the top of `versions.yaml` (with a matching `-latest` alias). If only official `alpha`/`beta`/`rc` tags exist yet, the newest of those is scaffolded instead, this is the path that used to require a manual PR such as adding `1.31.0-beta.1`. When a later pre-release or the first stable tag appears for that series, the concrete entry and alias are updated in place. `MIRROR_ISTIO_MINORS` in `Makefile.core.mk` is extended when a brand-new minor is introduced.
+- **Stable patch releases:** Queries the GitHub releases API for `istio/istio`, compares against versions in `versions.yaml`, and adds new patch releases for *existing* minors. Updates the `vX.Y-latest` alias to point to the newest patch.
+- **Pre-release (dev) builds:** Checks the upstream `master` branch for new commits, waits for build artifacts to appear on GCS (`istio-build/dev/`), and updates the floating `master` commit-hash alpha entry. Updates the `master` alias accordingly.
+
+Dry-run and offline helpers for `hack/update-istio.sh`:
+
+| Env var | Purpose |
+| --- | --- |
+| `DRY_RUN=true` | Log planned changes without editing files |
+| `ISTIO_RELEASES_FILE=path` | Feed a fixture list of tags instead of calling GitHub |
+| `SKIP_CHART_CHECK=true` | Skip HTTP HEAD checks that helm charts are published |
 
 ### 3. Update EOL Versions
 
