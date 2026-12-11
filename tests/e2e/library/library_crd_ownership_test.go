@@ -131,6 +131,16 @@ func deleteAllIstioCRDs(ctx context.Context) {
 	}).Should(Succeed())
 }
 
+// waitForCRDsReady waits until every CRD reported by the library is Established.
+// Deleting CRDs whose storage is still initializing can leave them stuck terminating.
+func waitForCRDsReady(lib *install.Library) {
+	Eventually(func(g Gomega) {
+		status := lib.Status()
+		g.Expect(status.CRDs).NotTo(BeEmpty())
+		g.Expect(status.CRDState).To(Equal(install.CRDManagementStateReady), status.CRDMessage)
+	}).Should(Succeed())
+}
+
 func createAllIstioCRDs(ctx context.Context) {
 	forEachChartCRD(func(obj *unstructured.Unstructured) {
 		_, err := dynamicClient.Resource(crdGVR).Create(ctx, obj, metav1.CreateOptions{})
@@ -200,9 +210,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership", "crc"), Orde
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			Eventually(func() int {
-				return len(lib.Status().CRDs)
-			}).Should(BeNumerically(">", 0))
+			waitForCRDsReady(lib)
 			Success("Library reconciled CRDs")
 		})
 
@@ -270,6 +278,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership", "crc"), Orde
 				info := findCRDInfo(lib.Status().CRDs, testCRDName)
 				return info != nil && info.Managed
 			}).Should(BeTrue())
+			waitForCRDsReady(lib)
 			Success("Library created and manages " + testCRDName)
 		})
 
@@ -352,9 +361,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership", "crc"), Orde
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			Eventually(func() int {
-				return len(lib.Status().CRDs)
-			}).Should(BeNumerically(">", 0))
+			waitForCRDsReady(lib)
 			Success("Library reconciled CRDs with overwrite func")
 		})
 
