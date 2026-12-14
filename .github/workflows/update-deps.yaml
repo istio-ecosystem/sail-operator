@@ -13,8 +13,53 @@ env:
   AUTOMATOR_REPO: sail-operator
 
 jobs:
-  update-deps:
+  release-branch:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    # When main gets a new Istio minor (added by the update-deps run on main, which also adds
+    # its release branch to the matrix below), cut release-X.Y from main. The update-deps job
+    # then sets it up (Istio branch, Makefile, OLM channels).
+    - name: Cut release branch for new Istio minor
+      run: |
+        set -euo pipefail
+        repo="${AUTOMATOR_ORG}/${AUTOMATOR_REPO}"
+        minor=$(curl -sSfL "https://raw.githubusercontent.com/${repo}/main/pkg/istioversion/versions.yaml" \
+          | yq '.versions[].name | select(test("^v[0-9]+\\.[0-9]+-latest$"))' \
+          | sed -E 's/^v(.*)-latest$/\1/' | sort -V | tail -n 1)
+        if [[ -z "${minor}" ]]; then
+          echo "no vX.Y-latest alias found in versions.yaml on main" >&2
+          exit 1
+        fi
+        branch="release-${minor}"
+        if ! git ls-remote --exit-code --heads "https://github.com/${repo}" "${branch}" >/dev/null; then
+          gh api "repos/${repo}/git/refs" -f ref="refs/heads/${branch}" -f sha="$(gh api "repos/${repo}/commits/main" --jq .sha)"
+          gh label create "cherrypick/${branch}" --repo "${repo}" || true
+        fi
+
+  update-deps:
+    needs: release-branch
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # update_deps.sh derives UPDATE_BRANCH and PIN_MINOR from the checked out branch, and on
+        # main adds the release branch of a new Istio minor here. release-1.30 and older need extra flags.
+        include:
+        - branch: main
+          env: MIRROR_IMAGES=true
+        - branch: release-1.31
+          env: MIRROR_IMAGES=true
+        - branch: release-1.30
+          env: BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.30 PIN_MINOR=true
+        - branch: release-1.29
+          env: BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.29 PIN_MINOR=true TOOLS_ONLY=true
+        - branch: release-1.28
+          env: BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.28 PIN_MINOR=true TOOLS_ONLY=true
     container:
       image: registry.istio.io/testing/build-tools:master-0eb075252e41929398de2248541496a173b79087
       options: --entrypoint ''
@@ -30,7 +75,7 @@ jobs:
 
     # Istio stopped publishing to registry.istio.io as of 1.31 so those component
     # images are mirrored to quay.io/sail-dev.
-    # update_deps.sh copies them with crane when MIRROR_IMAGES=true (see the main
+    # update_deps.sh copies them with crane when MIRROR_IMAGES=true (see the
     # automator step below), which needs push credentials for that repository.
     - name: Log in to quay.io
       uses: docker/login-action@v3
@@ -39,68 +84,16 @@ jobs:
         username: ${{ secrets.QUAY_USER }}
         password: ${{ secrets.QUAY_PWD }}
 
-    - name: Run Automator main
+    - name: Run Automator ${{ matrix.branch }}
       run: |
         ./tools/automator/automator.sh \
           --org=$AUTOMATOR_ORG \
           --repo=sail-operator \
-          --branch=main \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@main' \
+          --branch=${{ matrix.branch }} \
+          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@${{ matrix.branch }}' \
           --labels=auto-merge \
           --email=openshiftservicemeshbot@gmail.com \
           --modifier=update_deps \
           --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 MIRROR_IMAGES=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.31
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.31 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.31' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 UPDATE_BRANCH=release-1.31 PIN_MINOR=true MIRROR_IMAGES=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.30
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.30 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.30' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.30 PIN_MINOR=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.29
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.29 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.29' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.29 PIN_MINOR=true TOOLS_ONLY=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.28
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.28 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.28' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.28 PIN_MINOR=true TOOLS_ONLY=true ./tools/update_deps.sh' \
+          --cmd='BUILD_WITH_CONTAINER=0 ${{ matrix.env }} ./tools/update_deps.sh' \
           --signoff
