@@ -21,6 +21,12 @@ import "github.com/istio-ecosystem/sail-operator/pkg/config"
 // DefaultImageDigests returns the default image digests for each supported Istio version.
 func DefaultImageDigests() map[string]config.IstioImageConfig {
 	return map[string]config.IstioImageConfig{
+		"v1.32.0": {
+			IstiodImage:  "registry.istio.io/release/pilot:1.32.0",
+			ProxyImage:   "registry.istio.io/release/proxyv2:1.32.0",
+			CNIImage:     "registry.istio.io/release/install-cni:1.32.0",
+			ZTunnelImage: "registry.istio.io/release/ztunnel:1.32.0",
+		},
 		"v1.31.5": {
 			IstiodImage:  "quay.io/sail-dev/pilot:1.31.5",
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.5",
