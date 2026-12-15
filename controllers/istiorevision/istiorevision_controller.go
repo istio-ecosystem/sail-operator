@@ -277,6 +277,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	ownedResourceHandler := chartdrift.NewMarkingHandler(
 		wrapEventHandler(logger,
 			handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevision{}, handler.OnlyControllerOwner())),
+		chartdrift.ControllerOwnerNames(v1.GroupVersion.String(), v1.IstioRevisionKind),
 		r.chartState.MarkDirty)
 
 	// nsHandler triggers reconciliation in two cases:
@@ -305,6 +306,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// events mark the revision for a Helm apply.
 	endpointSliceHandler := chartdrift.NewMarkingHandler(
 		wrapEventHandler(logger, handler.EnqueueRequestsFromMapFunc(r.mapEndpointSliceToReconcileRequests)),
+		chartdrift.RequestNames(r.mapEndpointSliceToReconcileRequests),
 		r.chartState.MarkDirty)
 
 	b := ctrl.NewControllerManagedBy(mgr).

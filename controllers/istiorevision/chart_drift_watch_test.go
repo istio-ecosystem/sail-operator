@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
 	"github.com/istio-ecosystem/sail-operator/pkg/chartdrift"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
@@ -164,24 +165,83 @@ func TestDriftMarkingHandler(t *testing.T) {
 		g.Expect(*marked).To(ConsistOf("default"))
 	})
 
-	t.Run("marks exactly the revisions the delegate enqueues", func(t *testing.T) {
+	t.Run("marks before the request reaches the queue", func(t *testing.T) {
+		g := NewWithT(t)
+		marked, queue := newRecordingHandler()
+
+		queue.handler.Delete(context.Background(), event.DeleteEvent{Object: istiod(nil)}, queue)
+
+		g.Expect(*marked).To(ConsistOf("default"))
+		// Once a request is on the queue a worker can pick it up, and the reconciliation it
+		// runs decides whether to apply the charts. A mark that lands after that decision is
+		// a drift repair that never happens.
+		g.Expect(queue.marksWhenAdded).To(Equal([]int{1}), "the mark must already be in place when the request is enqueued")
+	})
+
+	t.Run("marks every revision the event concerns", func(t *testing.T) {
 		g := NewWithT(t)
 		marked := &[]string{}
-		// A delegate that maps one event onto several revisions, as the EndpointSlice
-		// handler can.
-		delegate := handler.Funcs{
-			DeleteFunc: func(_ context.Context, _ event.DeleteEvent, q workqueue.TypedRateLimitingInterface[reconcile.Request]) {
-				q.Add(reconcile.Request{NamespacedName: client.ObjectKey{Name: "rev-a"}})
-				q.Add(reconcile.Request{NamespacedName: client.ObjectKey{Name: "rev-b"}})
-			},
-		}
-		h := chartdrift.NewMarkingHandler(delegate, func(name string) { *marked = append(*marked, name) })
-		q := &recordingQueue{}
+		// One event can concern several revisions, as it can on the EndpointSlice watch.
+		names := func(_ context.Context, _ client.Object) []string { return []string{"rev-a", "rev-b"} }
+		h := chartdrift.NewMarkingHandler(handler.Funcs{}, names, func(name string) { *marked = append(*marked, name) })
 
-		h.Delete(context.Background(), event.DeleteEvent{Object: istiod(nil)}, q)
+		h.Delete(context.Background(), event.DeleteEvent{Object: istiod(nil)}, &recordingQueue{})
 
 		g.Expect(*marked).To(ConsistOf("rev-a", "rev-b"))
 	})
+}
+
+func TestControllerOwnerNames(t *testing.T) {
+	names := chartdrift.ControllerOwnerNames(v1.GroupVersion.String(), v1.IstioRevisionKind)
+
+	owned := func(refs ...metav1.OwnerReference) client.Object {
+		return &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "istiod", OwnerReferences: refs}}
+	}
+	revisionRef := metav1.OwnerReference{
+		APIVersion: v1.GroupVersion.String(),
+		Kind:       v1.IstioRevisionKind,
+		Name:       "default",
+		Controller: new(true),
+	}
+
+	tests := []struct {
+		name  string
+		obj   client.Object
+		want  []string
+		owner metav1.OwnerReference
+	}{
+		{
+			name: "a revision is its controller owner",
+			obj:  owned(revisionRef),
+			want: []string{"default"},
+		},
+		{
+			name: "no owner at all",
+			obj:  owned(),
+			want: nil,
+		},
+		{
+			name: "a non-controller revision owner is not enqueued either",
+			obj:  owned(metav1.OwnerReference{APIVersion: v1.GroupVersion.String(), Kind: v1.IstioRevisionKind, Name: "default"}),
+			want: nil,
+		},
+		{
+			name: "a controller owner of another kind",
+			obj:  owned(metav1.OwnerReference{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "rs", Controller: new(true)}),
+			want: nil,
+		},
+		{
+			name: "a controller owner of the same kind in another group",
+			obj:  owned(metav1.OwnerReference{APIVersion: "example.com/v1", Kind: v1.IstioRevisionKind, Name: "default", Controller: new(true)}),
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			g.Expect(names(context.Background(), tt.obj)).To(Equal(tt.want))
+		})
+	}
 }
 
 // newRecordingHandler returns a handler whose delegate enqueues the "default" revision for
@@ -202,21 +262,29 @@ func newRecordingHandler() (*[]string, *recordingQueue) {
 			enqueueDefault(ctx, q)
 		},
 	}
-	q := &recordingQueue{}
-	q.handler = chartdrift.NewMarkingHandler(delegate, func(name string) { *marked = append(*marked, name) })
+	q := &recordingQueue{marked: marked}
+	names := func(_ context.Context, _ client.Object) []string { return []string{"default"} }
+	q.handler = chartdrift.NewMarkingHandler(delegate, names, func(name string) { *marked = append(*marked, name) })
 	return marked, q
 }
 
 // recordingQueue records the names added to it and panics on anything else, so that an
-// unexpected queue interaction fails loudly rather than silently.
+// unexpected queue interaction fails loudly rather than silently. It also records how many
+// marks had been made by the time each request arrived, which is what makes the ordering
+// between the two observable.
 type recordingQueue struct {
 	workqueue.TypedRateLimitingInterface[reconcile.Request]
-	handler handler.EventHandler
-	added   []string
+	handler        handler.EventHandler
+	added          []string
+	marked         *[]string
+	marksWhenAdded []int
 }
 
 func (q *recordingQueue) Add(item reconcile.Request) {
 	q.added = append(q.added, item.Name)
+	if q.marked != nil {
+		q.marksWhenAdded = append(q.marksWhenAdded, len(*q.marked))
+	}
 }
 
 func (q *recordingQueue) AddAfter(item reconcile.Request, _ time.Duration) {
