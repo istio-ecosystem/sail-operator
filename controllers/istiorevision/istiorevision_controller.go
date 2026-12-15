@@ -132,9 +132,6 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ct
 		return ctrl.Result{}, err
 	}
 	if !decision.Apply {
-		// Nothing that determines the rendered charts has changed and no resource they own
-		// has reported an event, so rendering them again cannot produce anything new. Status
-		// is still recomputed by the caller; only the Helm work is skipped.
 		log.V(2).Info("Skipping Helm chart installation; no change since last apply")
 		return ctrl.Result{RequeueAfter: decision.RequeueAfter}, nil
 	}
@@ -152,14 +149,12 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ct
 		return ctrl.Result{}, err
 	}
 
-	// Only a successful install retires the attempt. A failed one leaves the recorded state
-	// untouched, so the next reconciliation decides to apply again for the same reason.
 	r.chartState.RecordSuccess(decision, time.Now())
 	return ctrl.Result{RequeueAfter: chartstate.DefaultBackstopInterval}, nil
 }
 
 func (r *Reconciler) decideChartApply(ctx context.Context, rev *v1.IstioRevision) (chartstate.Decision, error) {
-	decision := r.chartState.Decide(time.Now(), chartstate.RefOf(rev))
+	decision := r.chartState.Decide(time.Now(), chartstate.NewObjectRef(rev))
 	if decision.Apply {
 		return decision, nil
 	}

@@ -66,17 +66,16 @@ type ObjectRef struct {
 	Generation int64
 }
 
-// RefOf builds the ObjectRef for a controller resource.
-func RefOf(obj client.Object) ObjectRef {
+func NewObjectRef(obj client.Object) ObjectRef {
 	return ObjectRef{Name: obj.GetName(), UID: obj.GetUID(), Generation: obj.GetGeneration()}
 }
 
 // Decision is the outcome of StateStore.Decide. When Apply is false, RequeueAfter is the
 // time remaining until the backstop is due.
 //
-// The unexported fields carry what RecordSuccess needs to retire the attempt; they make the
-// decision and the recording of its result refer to the same point in time, which is what
-// keeps a drift event that arrives mid-apply from being swallowed.
+// The unexported fields make the decision and the recording of its result refer to the same
+// point in time, which is what keeps a drift event that arrives mid-apply from being
+// swallowed.
 type Decision struct {
 	Apply        bool
 	Reason       Reason
@@ -86,8 +85,8 @@ type Decision struct {
 	driftSeq uint64
 }
 
-// ApplyFor turns a decision to do nothing into a decision to apply, keeping the attempt it
-// captured intact so that RecordSuccess still retires the right one.
+// ApplyFor keeps the attempt the decision captured intact, so that RecordSuccess still
+// retires the right one.
 func (d Decision) ApplyFor(reason Reason) Decision {
 	d.Apply = true
 	d.Reason = reason
@@ -95,20 +94,16 @@ func (d Decision) ApplyFor(reason Reason) Decision {
 	return d
 }
 
-// Release identifies one Helm release owned by a controller resource.
 type Release struct {
 	Namespace string
 	Name      string
 }
 
-// ReleaseApplyReason reports whether the state of a Helm release calls for an apply,
-// independently of whether the controller resource or its chart-owned resources changed.
-//
-// A release that is missing, stuck pending or failed is not something that resource watches
-// can see: Helm keeps its releases in Secrets that carry no owner reference back to the
-// controller resource, and the operator does not watch Secrets. Applying is how the damage is
-// repaired: UpgradeOrInstallChart unlocks a pending release and rolls back or reinstalls a
-// failed one.
+// ReleaseApplyReason covers what no watch can report: Helm keeps its releases in Secrets that
+// carry no owner reference back to the controller resource, and the operator does not watch
+// Secrets, so a release that is missing, stuck pending or failed is invisible to the drift
+// marking. Applying is how the damage is repaired - UpgradeOrInstallChart unlocks a pending
+// release and rolls back or reinstalls a failed one.
 func ReleaseApplyReason(ctx context.Context, chartManager helm.ChartReconciler, releases []Release) (Reason, error) {
 	for _, rel := range releases {
 		helmRelease, err := chartManager.GetRelease(ctx, rel.Namespace, rel.Name)
@@ -136,7 +131,7 @@ func ReleaseApplyReason(ctx context.Context, chartManager helm.ChartReconciler, 
 // state is what the controller remembers about the last successful Helm apply for one
 // resource.
 //
-// driftSeq counts events seen on the resources the charts own; appliedSeq is the value
+// driftSeq counts events seen on the resources the charts own, appliedSeq is the value
 // driftSeq had when the last successful apply started. The two differ exactly when a
 // chart-owned resource has changed since then, which is the signal to apply again. A counter
 // rather than a boolean so that an event arriving while an apply is in flight is not retired
@@ -150,11 +145,9 @@ type state struct {
 	applied    bool
 }
 
-// StateStore holds the chart apply state for every controller resource.
-//
-// The state is deliberately in memory only. Losing it on restart costs one Helm apply per
-// resource, which is what we would want after a restart anyway: it repairs any drift that
-// occurred while the operator was down, which is the one window the watch cannot cover.
+// StateStore keeps its state in memory only, deliberately. Losing it on restart costs one
+// Helm apply per resource, which is what we would want after a restart anyway: it repairs any
+// drift that occurred while the operator was down, the one window the watch cannot cover.
 type StateStore struct {
 	backstop time.Duration
 
@@ -162,7 +155,6 @@ type StateStore struct {
 	states map[string]state
 }
 
-// NewStateStore creates a state store with the given backstop interval.
 func NewStateStore(backstop time.Duration) *StateStore {
 	return &StateStore{backstop: backstop, states: map[string]state{}}
 }
@@ -210,10 +202,10 @@ func (s *StateStore) Decide(now time.Time, ref ObjectRef) Decision {
 	return decision
 }
 
-// RecordSuccess retires the attempt that produced the decision. Drift events that arrived
-// while the apply was running are not retired, because they advanced driftSeq past the value
-// the decision captured; the next reconciliation applies again. That errs towards one
-// redundant apply, never towards leaving drift in place.
+// RecordSuccess retires only the attempt that produced the decision. Drift events that
+// arrived while the apply was running advanced driftSeq past the value the decision captured,
+// so the next reconciliation applies again: one redundant apply rather than drift left in
+// place by an apply that rendered before the damage.
 func (s *StateStore) RecordSuccess(decision Decision, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

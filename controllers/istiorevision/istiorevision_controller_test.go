@@ -1167,15 +1167,12 @@ func TestPodWatchPredicateHonorsIgnoreAnnotation(t *testing.T) {
 	g.Expect(result).To(BeFalse(), "the opt-out annotation must suppress an otherwise relevant event")
 }
 
-// TestReconcileChartApply covers the decision the reconciler takes about the Helm charts.
-// The decision logic itself is specified in TestChartStateStore; this is about the
-// reconciler honoring it, and about the result it returns so the backstop actually fires.
 func TestReconcileChartApply(t *testing.T) {
 	const version = "v1.31.4"
 
 	newTestReconciler := func() (*Reconciler, *v1.IstioRevision, *countingChartReconciler) {
 		rev := &v1.IstioRevision{
-			ObjectMeta: metav1.ObjectMeta{Name: "default"},
+			Name: "default",
 			Spec: v1.IstioRevisionSpec{
 				Version:   version,
 				Namespace: "istio-system",
@@ -1196,7 +1193,7 @@ func TestReconcileChartApply(t *testing.T) {
 		cl := fake.NewClientBuilder().
 			WithScheme(scheme.Scheme).
 			WithStatusSubresource(&v1.IstioRevision{}).
-			WithObjects(rev, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "istio-system"}}).
+			WithObjects(rev, &corev1.Namespace{Name: "istio-system"}).
 			Build()
 		chartManager := newCountingChartReconciler()
 		return NewReconciler(cfg, cl, scheme.Scheme, chartManager), rev, chartManager

@@ -33,8 +33,7 @@ type workQueue = workqueue.TypedRateLimitingInterface[reconcile.Request]
 // agree with what the delegate handler enqueues for the same object.
 type NameMapper func(ctx context.Context, obj client.Object) []string
 
-// MarkingHandler calls markDirty for the controller resources an event concerns, then passes
-// the event to delegate.
+// MarkingHandler marks drift, then delegates.
 //
 // Marking is decided separately from enqueueing, and is strictly narrower. A Deployment whose
 // status changed must still wake the controller, because a status condition may be computed
@@ -57,17 +56,11 @@ func NewMarkingHandler(delegate handler.EventHandler, names NameMapper, markDirt
 	return &MarkingHandler{delegate: delegate, names: names, markDirty: markDirty}
 }
 
-// Create marks on every create. During the initial informer sync this marks every controller
-// resource once, which is intended: it is how a restarted operator repairs drift that
-// happened while it was down.
 func (h *MarkingHandler) Create(ctx context.Context, e event.TypedCreateEvent[client.Object], q workQueue) {
 	h.mark(ctx, e.Object)
 	h.delegate.Create(ctx, e, q)
 }
 
-// Update marks only when something the chart owns changed. An apply of its own eventually
-// produces update events, which cost one further apply that changes nothing and produces no
-// further events, so this converges rather than looping.
 func (h *MarkingHandler) Update(ctx context.Context, e event.TypedUpdateEvent[client.Object], q workQueue) {
 	if resourceChanged(e.ObjectOld, e.ObjectNew) {
 		h.mark(ctx, e.ObjectNew)
@@ -75,14 +68,11 @@ func (h *MarkingHandler) Update(ctx context.Context, e event.TypedUpdateEvent[cl
 	h.delegate.Update(ctx, e, q)
 }
 
-// Delete marks unconditionally: a chart-owned resource that is gone is a drift.
 func (h *MarkingHandler) Delete(ctx context.Context, e event.TypedDeleteEvent[client.Object], q workQueue) {
 	h.mark(ctx, e.Object)
 	h.delegate.Delete(ctx, e, q)
 }
 
-// Generic events are not produced for these watches; they are passed through without
-// marking.
 func (h *MarkingHandler) Generic(ctx context.Context, e event.TypedGenericEvent[client.Object], q workQueue) {
 	h.delegate.Generic(ctx, e, q)
 }
@@ -121,9 +111,8 @@ func clearFieldsRewrittenOnEveryUpdate(obj client.Object) {
 	}
 }
 
-// ControllerOwnerNames maps an object to the name of its controller owner, when that owner is
-// of the given kind. It mirrors what handler.EnqueueRequestForOwner with OnlyControllerOwner
-// enqueues for a cluster-scoped owner.
+// ControllerOwnerNames mirrors what handler.EnqueueRequestForOwner with OnlyControllerOwner
+// enqueues for a cluster-scoped owner, and has to keep doing so.
 func ControllerOwnerNames(apiVersion, kind string) NameMapper {
 	return func(_ context.Context, obj client.Object) []string {
 		owner := metav1.GetControllerOf(obj)
