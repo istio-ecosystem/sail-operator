@@ -97,8 +97,6 @@ var _ = BeforeSuite(func() {
 	cl := mgr.GetClient()
 	scheme := mgr.GetScheme()
 	istioReconciler = istio.NewReconciler(cfg, cl, scheme)
-	// The IstioRevision reconciler only applies the charts when something that determines
-	// what they render has changed, so tests need to see the applies themselves.
 	chartApplies = newChartApplyCounter(chartManager)
 	istioRevisionReconciler = istiorevision.NewReconciler(cfg, cl, scheme, chartApplies)
 	istioRevisionTagReconciler = istiorevisiontag.NewReconciler(cfg, cl, scheme, chartManager)
