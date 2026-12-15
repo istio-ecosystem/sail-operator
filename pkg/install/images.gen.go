@@ -117,11 +117,11 @@ func DefaultImageDigests() map[string]config.IstioImageConfig {
 			CNIImage:     "registry.istio.io/release/install-cni:1.30.0",
 			ZTunnelImage: "registry.istio.io/release/ztunnel:1.30.0",
 		},
-		"v1.33.0-alpha.028b1362": {
-			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.028b13628506b2ee59a4c03a50991fdfae809840",
-			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.028b13628506b2ee59a4c03a50991fdfae809840",
-			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.028b13628506b2ee59a4c03a50991fdfae809840",
-			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.028b13628506b2ee59a4c03a50991fdfae809840",
+		"v1.33.0-alpha.5ef70211": {
+			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.5ef70211623eabf2625418ef656f2a84c9de8da3",
+			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.5ef70211623eabf2625418ef656f2a84c9de8da3",
+			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.5ef70211623eabf2625418ef656f2a84c9de8da3",
+			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.5ef70211623eabf2625418ef656f2a84c9de8da3",
 		},
 	}
 }

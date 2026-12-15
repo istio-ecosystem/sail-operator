@@ -2319,7 +2319,7 @@ type MeshConfig struct {
 	// ```
 	// Configuration of mTLS for traffic between workloads with ISTIO_MUTUAL TLS traffic.
 	//
-	// Note: Mesh mTLS does not respect ECDH curves.
+	// Note: Mesh mTLS does not respect ECDH curves or signature algorithms.
 	MeshMTLS *MeshConfigTLSConfig `json:"meshMTLS,omitempty"`
 	//
 	// Configuration of TLS for all traffic except for ISTIO_MUTUAL mode.
@@ -2654,6 +2654,13 @@ type MeshConfigTLSConfig struct {
 	// AES128-GCM-SHA256
 	// ```
 	CipherSuites []string `json:"cipherSuites,omitempty"`
+	//
+	// Optional: If specified, the TLS connection will only support the specified signature algorithms,
+	// in order of preference. This list replaces the default list, so it must contain every algorithm needed.
+	// If not specified, the default signature algorithms enforced by Envoy will be used. For the default and
+	// supported values, refer to
+	// [Signature Algorithms](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto#envoy-v3-api-field-extensions-transport-sockets-tls-v3-tlsparameters-signature-algorithms).
+	SignatureAlgorithms []string `json:"signatureAlgorithms,omitempty"`
 }
 
 // DefaultTrafficPolicy defines mesh-wide baseline traffic settings for outbound
@@ -3456,7 +3463,7 @@ type ServiceEntryVisibilityMatchRule struct {
 
 const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\n" +
-	"\x1amesh/v1alpha1/config.proto\x12\x13istio.mesh.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x19mesh/v1alpha1/proxy.proto\x1a*networking/v1alpha3/destination_rule.proto\x1a)networking/v1alpha3/virtual_service.proto\"\x82z\n" +
+	"\x1amesh/v1alpha1/config.proto\x12\x13istio.mesh.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x19mesh/v1alpha1/proxy.proto\x1a*networking/v1alpha3/destination_rule.proto\x1a)networking/v1alpha3/virtual_service.proto\"\xb5z\n" +
 	"\n" +
 	"MeshConfig\x12*\n" +
 	"\x11proxy_listen_port\x18\x04 \x01(\x05R\x0fproxyListenPort\x129\n" +
@@ -3745,12 +3752,13 @@ const fileMeshV1alpha1ConfigProtoRawDesc = "" +
 	"\x04NONE\x10\x01\x12\b\n" +
 	"\x04BASE\x10\x02\x12\x11\n" +
 	"\rMERGE_SLASHES\x10\x03\x12\x1c\n" +
-	"\x18DECODE_AND_MERGE_SLASHES\x10\x04\x1a\xf1\x01\n" +
+	"\x18DECODE_AND_MERGE_SLASHES\x10\x04\x1a\xa4\x02\n" +
 	"\tTLSConfig\x12g\n" +
 	"\x14min_protocol_version\x18\x01 \x01(\x0e25.istio.mesh.v1alpha1.MeshConfig.TLSConfig.TLSProtocolR\x12minProtocolVersion\x12\x1f\n" +
 	"\vecdh_curves\x18\x02 \x03(\tR\n" +
 	"ecdhCurves\x12#\n" +
-	"\rcipher_suites\x18\x03 \x03(\tR\fcipherSuites\"5\n" +
+	"\rcipher_suites\x18\x03 \x03(\tR\fcipherSuites\x121\n" +
+	"\x14signature_algorithms\x18\x04 \x03(\tR\x13signatureAlgorithms\"5\n" +
 	"\vTLSProtocol\x12\f\n" +
 	"\bTLS_AUTO\x10\x00\x12\v\n" +
 	"\aTLSV1_2\x10\x01\x12\v\n" +
