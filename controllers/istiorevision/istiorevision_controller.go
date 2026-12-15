@@ -744,6 +744,13 @@ func wrapEventHandler(logger logr.Logger, handler handler.EventHandler) handler.
 	return enqueuelogger.WrapIfNecessary(v1.IstioRevisionKind, logger, handler)
 }
 
+// TODO: find a better way to obtain the releases of a revision. This duplicates the rules
+// that IstiodReconciler.Install and Uninstall apply, so every change to which charts a
+// revision manages has to be mirrored here. Getting it wrong is silent: a release this
+// function omits is never probed and its damage waits for the backstop, while one it lists
+// but Install no longer creates reads as permanently missing and makes every reconciliation
+// apply. Options are to have Install report the releases it touched and record them with the
+// apply, or to drive Install, Uninstall and this function from one declarative list.
 func releasesForRevision(operatorNamespace string, rev *v1.IstioRevision) []chartstate.Release {
 	releases := []chartstate.Release{{
 		Namespace: rev.Spec.Namespace,
