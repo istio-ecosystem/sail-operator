@@ -16,17 +16,15 @@ package chartstate
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"io/fs"
 	"sync"
 	"time"
 
 	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"helm.sh/helm/v4/pkg/release"
 	releasecommon "helm.sh/helm/v4/pkg/release/common"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // DefaultBackstopInterval is how long a controller can go without a Helm apply for a
@@ -41,13 +39,37 @@ type Reason string
 const (
 	ReasonNone           Reason = ""
 	ReasonInitial        Reason = "Initial"
-	ReasonInputChanged   Reason = "InputChanged"
+	ReasonSpecChanged    Reason = "SpecChanged"
 	ReasonDriftDetected  Reason = "DriftDetected"
 	ReasonBackstopDue    Reason = "BackstopDue"
 	ReasonReleaseMissing Reason = "ReleaseMissing"
 	ReasonReleasePending Reason = "ReleasePending"
 	ReasonReleaseFailed  Reason = "ReleaseFailed"
 )
+
+// ObjectRef identifies the exact version of a controller resource that an apply decision is
+// about.
+//
+// Generation is what makes the decision cheap: the API server bumps it exactly when the spec
+// changes, and the spec is the only render input that can change while the operator runs.
+// Everything else the charts render from - the operator's own configuration, the detected
+// OpenShift version and the charts shipped in its image - is fixed for the lifetime of the
+// process, and a restart empties this store, so those changes apply anyway.
+//
+// UID is what makes Generation trustworthy: generation restarts at 1 for a resource recreated
+// under the same name, so without the UID a delete and recreate of an unchanged spec would
+// look like nothing had happened. It is a render input in its own right too, since it appears
+// in the owner reference stamped on every resource the charts create.
+type ObjectRef struct {
+	Name       string
+	UID        types.UID
+	Generation int64
+}
+
+// RefOf builds the ObjectRef for a controller resource.
+func RefOf(obj client.Object) ObjectRef {
+	return ObjectRef{Name: obj.GetName(), UID: obj.GetUID(), Generation: obj.GetGeneration()}
+}
 
 // Decision is the outcome of StateStore.Decide. When Apply is false, RequeueAfter is the
 // time remaining until the backstop is due.
@@ -60,9 +82,8 @@ type Decision struct {
 	Reason       Reason
 	RequeueAfter time.Duration
 
-	resourceName string
-	inputHash    string
-	driftSeq     uint64
+	ref      ObjectRef
+	driftSeq uint64
 }
 
 // ApplyFor turns a decision to do nothing into a decision to apply, keeping the attempt it
@@ -112,17 +133,6 @@ func ReleaseApplyReason(ctx context.Context, chartManager helm.ChartReconciler, 
 	return ReasonNone, nil
 }
 
-// HashInputs returns a stable hash of the render inputs. Map keys are sorted by
-// encoding/json, so values that differ only in iteration order hash the same.
-func HashInputs(inputs any) (string, error) {
-	encoded, err := json.Marshal(inputs)
-	if err != nil {
-		return "", fmt.Errorf("failed to encode chart inputs: %w", err)
-	}
-	sum := sha256.Sum256(encoded)
-	return hex.EncodeToString(sum[:]), nil
-}
-
 // state is what the controller remembers about the last successful Helm apply for one
 // resource.
 //
@@ -132,7 +142,8 @@ func HashInputs(inputs any) (string, error) {
 // rather than a boolean so that an event arriving while an apply is in flight is not retired
 // by that apply: it advances driftSeq past the appliedSeq the apply recorded.
 type state struct {
-	inputHash  string
+	uid        types.UID
+	generation int64
 	appliedAt  time.Time
 	driftSeq   uint64
 	appliedSeq uint64
@@ -171,12 +182,12 @@ func (s *StateStore) MarkDirty(resourceName string) {
 // It does not clear the drift signal. Only a successful apply does, via RecordSuccess, so an
 // apply which fails is retried on the next reconciliation instead of being forgotten until
 // the backstop.
-func (s *StateStore) Decide(now time.Time, resourceName, inputHash string) Decision {
+func (s *StateStore) Decide(now time.Time, ref ObjectRef) Decision {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	current := s.states[resourceName]
-	decision := Decision{resourceName: resourceName, inputHash: inputHash, driftSeq: current.driftSeq}
+	current := s.states[ref.Name]
+	decision := Decision{ref: ref, driftSeq: current.driftSeq}
 
 	apply := func(reason Reason) Decision {
 		decision.Apply = true
@@ -185,10 +196,10 @@ func (s *StateStore) Decide(now time.Time, resourceName, inputHash string) Decis
 	}
 
 	switch {
-	case !current.applied:
+	case !current.applied || current.uid != ref.UID:
 		return apply(ReasonInitial)
-	case current.inputHash != inputHash:
-		return apply(ReasonInputChanged)
+	case current.generation != ref.Generation:
+		return apply(ReasonSpecChanged)
 	case current.driftSeq != current.appliedSeq:
 		return apply(ReasonDriftDetected)
 	case !now.Before(current.appliedAt.Add(s.backstop)):
@@ -207,87 +218,20 @@ func (s *StateStore) RecordSuccess(decision Decision, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	current := s.states[decision.resourceName]
-	current.inputHash = decision.inputHash
+	current := s.states[decision.ref.Name]
+	current.uid = decision.ref.UID
+	current.generation = decision.ref.Generation
 	current.appliedAt = now
 	current.appliedSeq = decision.driftSeq
 	current.applied = true
-	s.states[decision.resourceName] = current
+	s.states[decision.ref.Name] = current
 }
 
-// Forget drops the state for a resource that no longer exists, so that a resource recreated
-// under the same name is installed from scratch rather than matching a stale hash.
+// Forget drops the state for a resource that no longer exists so that the store does not grow
+// with every revision ever created. A recreated resource is installed from scratch because of
+// its new UID, whether or not this ran.
 func (s *StateStore) Forget(resourceName string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.states, resourceName)
-}
-
-// FingerprintCache hashes the contents of chart directories so that an operator upgrade
-// that ships changed charts is noticed even when no custom resource changed.
-//
-// The charts ship inside the operator image and cannot change while it runs, so each path is
-// hashed once and the result is reused.
-type FingerprintCache struct {
-	fsys fs.FS
-
-	mu     sync.Mutex
-	hashes map[string]string
-}
-
-// NewFingerprintCache creates a cache for chart directories available through fsys.
-func NewFingerprintCache(fsys fs.FS) *FingerprintCache {
-	return &FingerprintCache{fsys: fsys, hashes: map[string]string{}}
-}
-
-// Fingerprint returns a single hash covering the contents of all the given chart paths.
-func (c *FingerprintCache) Fingerprint(paths []string) (string, error) {
-	hasher := sha256.New()
-	for _, chartPath := range paths {
-		hash, err := c.fingerprintPath(chartPath)
-		if err != nil {
-			return "", err
-		}
-		_, _ = hasher.Write([]byte(chartPath + "\n" + hash + "\n"))
-	}
-	return hex.EncodeToString(hasher.Sum(nil)), nil
-}
-
-func (c *FingerprintCache) fingerprintPath(chartPath string) (string, error) {
-	c.mu.Lock()
-	cached, ok := c.hashes[chartPath]
-	c.mu.Unlock()
-	if ok {
-		return cached, nil
-	}
-
-	hasher := sha256.New()
-	// Errors are returned rather than ignored: a chart directory that cannot be read would
-	// otherwise silently collapse to a constant fingerprint, and the operator would stop
-	// noticing chart changes for that version altogether.
-	err := fs.WalkDir(c.fsys, chartPath, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		contents, err := fs.ReadFile(c.fsys, path)
-		if err != nil {
-			return err
-		}
-		_, _ = hasher.Write([]byte(path + "\n"))
-		_, _ = hasher.Write(contents)
-		_, _ = hasher.Write([]byte("\n"))
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to fingerprint chart %q: %w", chartPath, err)
-	}
-
-	hash := hex.EncodeToString(hasher.Sum(nil))
-	c.mu.Lock()
-	c.hashes[chartPath] = hash
-	c.mu.Unlock()
-	return hash, nil
 }

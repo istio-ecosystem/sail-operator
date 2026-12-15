@@ -67,18 +67,16 @@ type Reconciler struct {
 	Scheme       *runtime.Scheme
 	ChartManager helm.ChartReconciler
 
-	chartState        *chartstate.StateStore
-	chartFingerprints *chartstate.FingerprintCache
+	chartState *chartstate.StateStore
 }
 
 func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager helm.ChartReconciler) *Reconciler {
 	return &Reconciler{
-		Config:            cfg,
-		Client:            client,
-		Scheme:            scheme,
-		ChartManager:      chartManager,
-		chartState:        chartstate.NewStateStore(chartstate.DefaultBackstopInterval),
-		chartFingerprints: chartstate.NewFingerprintCache(cfg.ResourceFS),
+		Config:       cfg,
+		Client:       client,
+		Scheme:       scheme,
+		ChartManager: chartManager,
+		chartState:   chartstate.NewStateStore(chartstate.DefaultBackstopInterval),
 	}
 }
 
@@ -129,7 +127,7 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ct
 		return ctrl.Result{}, err
 	}
 
-	decision, err := r.decideChartApply(ctx, rev, revVersion)
+	decision, err := r.decideChartApply(ctx, rev)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -160,18 +158,8 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ct
 	return ctrl.Result{RequeueAfter: chartstate.DefaultBackstopInterval}, nil
 }
 
-func (r *Reconciler) decideChartApply(ctx context.Context, rev *v1.IstioRevision, version string) (chartstate.Decision, error) {
-	fingerprint, err := r.chartFingerprints.Fingerprint(chartPathsForRevision(rev.Name, version))
-	if err != nil {
-		return chartstate.Decision{}, err
-	}
-
-	inputHash, err := chartstate.HashInputs(chartRenderInputsForRevision(r.Config, rev, version, fingerprint))
-	if err != nil {
-		return chartstate.Decision{}, fmt.Errorf("failed to hash chart inputs: %w", err)
-	}
-
-	decision := r.chartState.Decide(time.Now(), rev.Name, inputHash)
+func (r *Reconciler) decideChartApply(ctx context.Context, rev *v1.IstioRevision) (chartstate.Decision, error) {
+	decision := r.chartState.Decide(time.Now(), chartstate.RefOf(rev))
 	if decision.Apply {
 		return decision, nil
 	}
@@ -754,4 +742,18 @@ func (r *Reconciler) mapZTunnelToReconcileRequests(ctx context.Context, _ client
 
 func wrapEventHandler(logger logr.Logger, handler handler.EventHandler) handler.EventHandler {
 	return enqueuelogger.WrapIfNecessary(v1.IstioRevisionKind, logger, handler)
+}
+
+func releasesForRevision(operatorNamespace string, rev *v1.IstioRevision) []chartstate.Release {
+	releases := []chartstate.Release{{
+		Namespace: rev.Spec.Namespace,
+		Name:      sharedreconcile.GetReleaseName(rev.Name, constants.IstiodChartName),
+	}}
+	if rev.Name == v1.DefaultRevision {
+		releases = append(releases, chartstate.Release{
+			Namespace: operatorNamespace,
+			Name:      sharedreconcile.GetReleaseName(rev.Name, constants.BaseChartName),
+		})
+	}
+	return releases
 }

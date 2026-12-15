@@ -1242,7 +1242,10 @@ func TestReconcileChartApply(t *testing.T) {
 		g.Expect(err).NotTo(HaveOccurred())
 		installs := chartManager.installs
 
+		// The API server bumps the generation when the spec changes; that bump is what the
+		// controller tracks, so the test has to reproduce it along with the edit.
 		rev.Spec.Values.MeshConfig = &v1.MeshConfig{TrustDomain: new("example.com")}
+		rev.Generation++
 		_, err = r.Reconcile(context.TODO(), rev)
 
 		g.Expect(err).NotTo(HaveOccurred())
@@ -1321,15 +1324,49 @@ func TestReconcileChartApply(t *testing.T) {
 		})
 	}
 
-	t.Run("reports an unreadable chart rather than skipping it", func(t *testing.T) {
+	t.Run("reinstalls for a revision recreated under the same name", func(t *testing.T) {
 		g := NewWithT(t)
-		r, rev, _ := newTestReconciler()
-		r.chartFingerprints = chartstate.NewFingerprintCache(fstest.MapFS{})
+		r, rev, chartManager := newTestReconciler()
+		rev.UID = "11111111-1111-1111-1111-111111111111"
 
 		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
 
-		g.Expect(err).To(HaveOccurred())
-		g.Expect(err.Error()).To(ContainSubstring("fingerprint chart"))
+		// A delete and recreate of the same spec: the generation restarts, so only the UID
+		// distinguishes the new object from the one whose charts were applied. Its owner
+		// reference differs too, so the charts really do render differently.
+		rev.UID = "22222222-2222-2222-2222-222222222222"
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+}
+
+func TestReleasesForRevision(t *testing.T) {
+	revision := func(name string) *v1.IstioRevision {
+		return &v1.IstioRevision{
+			ObjectMeta: metav1.ObjectMeta{Name: name},
+			Spec:       v1.IstioRevisionSpec{Namespace: "istio-system"},
+		}
+	}
+
+	t.Run("the default revision also owns the base release", func(t *testing.T) {
+		g := NewWithT(t)
+		// The base chart is installed into the operator namespace alongside istiod, and only
+		// for the default revision, so only then can its release state force an apply.
+		g.Expect(releasesForRevision("sail-operator", revision("default"))).To(ConsistOf(
+			chartstate.Release{Namespace: "istio-system", Name: "default-istiod"},
+			chartstate.Release{Namespace: "sail-operator", Name: "default-base"},
+		))
+	})
+
+	t.Run("a named revision owns only its istiod release", func(t *testing.T) {
+		g := NewWithT(t)
+		g.Expect(releasesForRevision("sail-operator", revision("my-rev"))).To(ConsistOf(
+			chartstate.Release{Namespace: "istio-system", Name: "my-rev-istiod"},
+		))
 	})
 }
 
