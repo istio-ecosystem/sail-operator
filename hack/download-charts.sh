@@ -289,8 +289,11 @@ version: 0.1.0
     cp "${CHARTS_DIR}/istiod/templates/revision-tags-svc.yaml" "${CHARTS_DIR}/revisiontags/templates/revision-tags-svc.yaml"
   fi
   cp "${CHARTS_DIR}/istiod/templates/zzz_profile.yaml" "${CHARTS_DIR}/revisiontags/templates/zzz_profile.yaml"
-  # the revision tag templates use named templates (e.g. istiod.renderShared) defined in the istiod chart's helpers
-  cp "${CHARTS_DIR}/istiod/templates/_helpers.tpl" "${CHARTS_DIR}/revisiontags/templates/_helpers.tpl"
+  # newer revision tag templates use named templates (e.g. istiod.renderShared) defined in the istiod chart's helpers;
+  # copy the helpers only into charts that reference them, so older charts stay as they were
+  if grep -qE '(include|template) "istiod\.' "${CHARTS_DIR}"/revisiontags/templates/revision-tags*.yaml; then
+    cp "${CHARTS_DIR}/istiod/templates/_helpers.tpl" "${CHARTS_DIR}/revisiontags/templates/_helpers.tpl"
+  fi
 
   mkdir -p "${CHARTS_DIR}/revisiontags/files"
   cp "${CHARTS_DIR}"/istiod/files/profile-*.yaml "${CHARTS_DIR}/revisiontags/files"
