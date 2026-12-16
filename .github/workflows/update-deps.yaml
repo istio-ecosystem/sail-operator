@@ -23,7 +23,7 @@ jobs:
     steps:
     # When main gets a new Istio minor (added by the update-deps run on main, which also adds
     # its release branch to the matrix below), cut release-X.Y from main. The update-deps job
-    # then sets it up (Istio branch, Makefile, OLM channels).
+    # will run against the newly created release branch the next day.
     - name: Cut release branch for new Istio minor
       run: |
         set -euo pipefail

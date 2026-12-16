@@ -56,8 +56,8 @@ The primary sync job. It runs against `main` and each active release branch, cre
 
 | Category | Details |
 | --- | --- |
-| **Istio Go modules** | `istio.io/istio` and `istio.io/client-go` pulled from the upstream branch (`master` for main, release branch for release branches). Skipped with `TOOLS_ONLY=true`. |
-| **Istio versions** | Runs `make update-istio` (via `hack/update-istio.sh`) to detect new Istio releases and pre-release builds, adding them to `pkg/istioversion/versions.yaml`. Skipped with `TOOLS_ONLY=true`. |
+| **Istio Go modules** | `istio.io/istio` and `istio.io/client-go` pulled from the upstream branch (`master` for main, release branch for release branches). Skipped on release branches with `TOOLS_ONLY=true`. |
+| **Istio versions** | Runs `make update-istio` (via `hack/update-istio.sh`) to detect new Istio releases and pre-release builds, adding them to `pkg/istioversion/versions.yaml`. Skipped on release branches with `TOOLS_ONLY=true`. |
 | **Istio sample manifests** | Downloads latest `helloworld`, `httpbin`, `sleep`, and `tcp-echo` samples from the upstream Istio repo into `tests/e2e/samples/`. These samples are used in e2e testing and by downloading them to the repo ahead of time we avoid having Github as a failure point for the tests. |
 | **Tool versions** | Updates operator-sdk, Helm, controller-tools, controller-runtime, opm, OLM, gitleaks, runme, misspell, and KIND node image to their latest releases. On release branches, updates are pinned to the current minor version (patch-only). |
 | **Gateway API CRDs** | Downloads the latest `experimental-install.yaml` from `kubernetes-sigs/gateway-api`. The Gateway API CRDs are used in e2e testing and by downloading them to the repo ahead of time we avoid having Github as a failure point for the tests. |
@@ -70,7 +70,7 @@ After all updates, the script runs `make gen` to regenerate CRDs, manifests, and
 **Branch behavior:**
 
 - **Main**: Full update including Istio modules, new Istio versions, tools, and samples. `VERSION` in `Makefile.core.mk` follows the minor of the Istio `master` dev build.
-- **Release branches**: `UPDATE_BRANCH` and `PIN_MINOR=true` are derived from the checked out `release-X.Y` branch, so Istio modules and samples come from Istio's `release-X.Y` branch and tools only get patch updates. Older branches set their flags explicitly in the matrix, some with `TOOLS_ONLY=true`.
+- **Release branches**: Tools-only updates with versions pinned to the current minor. No new Istio versions are added and Istio Go modules are not updated.
 
 **New release branches:** When the update-deps PR on `main` adds a new Istio minor `X.Y` to `versions.yaml` (see below), it also adds `release-X.Y` to the workflow's matrix. On its next run the workflow cuts `release-X.Y` from `main`, creates the `cherrypick/release-X.Y` label, and the first update-deps PR on the new branch pins it to its release: `VERSION ?= X.Y.0`, `TAG ?= ${VERSION}`, stable OLM channels, and removes the `master` dev build from `versions.yaml`.
 
