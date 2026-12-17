@@ -20,6 +20,12 @@ import "github.com/istio-ecosystem/sail-operator/pkg/config"
 
 func init() {
 	config.Config.ImageDigests = map[string]config.IstioImageConfig{
+		"v1.31.6": {
+			IstiodImage:  "quay.io/sail-dev/pilot:1.31.6",
+			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.6",
+			CNIImage:     "quay.io/sail-dev/install-cni:1.31.6",
+			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.6",
+		},
 		"v1.31.5": {
 			IstiodImage:  "quay.io/sail-dev/pilot:1.31.5",
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.5",
@@ -55,6 +61,12 @@ func init() {
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.31.0",
 			CNIImage:     "quay.io/sail-dev/install-cni:1.31.0",
 			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.0",
+		},
+		"v1.30.10": {
+			IstiodImage:  "quay.io/sail-dev/pilot:1.30.10",
+			ProxyImage:   "quay.io/sail-dev/proxyv2:1.30.10",
+			CNIImage:     "quay.io/sail-dev/install-cni:1.30.10",
+			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.30.10",
 		},
 		"v1.30.9": {
 			IstiodImage:  "quay.io/sail-dev/pilot:1.30.9",

@@ -16,7 +16,7 @@ metadata:
               "inactiveRevisionDeletionGracePeriodSeconds": 30,
               "type": "InPlace"
             },
-            "version": "v1.31.5"
+            "version": "v1.31.6"
           }
         },
         {
@@ -27,7 +27,7 @@ metadata:
           },
           "spec": {
             "namespace": "istio-cni",
-            "version": "v1.31.5"
+            "version": "v1.31.6"
           }
         },
         {
@@ -38,14 +38,14 @@ metadata:
           },
           "spec": {
             "namespace": "ztunnel",
-            "version": "v1.31.5"
+            "version": "v1.31.6"
           }
         }
       ]
     capabilities: Seamless Upgrades
     categories: OpenShift Optional, Integration & Delivery, Networking, Security
-    containerImage: quay.io/sail-dev/sail-operator:1.31.4
-    createdAt: "2026-12-17T11:41:52Z"
+    containerImage: quay.io/sail-dev/sail-operator:1.31.5
+    createdAt: "2026-12-17T19:21:54Z"
     description: The Sail Operator manages the lifecycle of your Istio control plane. It provides custom resources for you to deploy and manage your control plane components.
     features.operators.openshift.io/cnf: "false"
     features.operators.openshift.io/cni: "true"
@@ -67,7 +67,7 @@ metadata:
     operatorframework.io/arch.arm64: supported
     operatorframework.io/arch.ppc64le: supported
     operatorframework.io/arch.s390x: supported
-  name: sailoperator.v1.31.4
+  name: sailoperator.v1.31.5
   namespace: placeholder
 spec:
   apiservicedefinitions: {}
@@ -182,12 +182,13 @@ spec:
         specDescriptors:
           - description: |-
               Defines the version of Istio to install.
-              Must be one of: v1.31-latest, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29-latest, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
+              Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.10, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29-latest, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
             displayName: Istio Version
             path: version
             x-descriptors:
               - urn:alm:descriptor:com.tectonic.ui:fieldGroup:General
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31-latest
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.31.6
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.5
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.4
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.3
@@ -195,6 +196,7 @@ spec:
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.1
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.0
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30-latest
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.30.10
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.9
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.8
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.7
@@ -254,17 +256,19 @@ spec:
         specDescriptors:
           - description: |-
               Defines the version of Istio to install.
-              Must be one of: v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
+              Must be one of: v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30.10, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
             displayName: Istio Version
             path: version
             x-descriptors:
               - urn:alm:descriptor:com.tectonic.ui:fieldGroup:General
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.31.6
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.5
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.4
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.3
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.2
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.1
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.0
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.30.10
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.9
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.8
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.7
@@ -320,12 +324,13 @@ spec:
               - urn:alm:descriptor:com.tectonic.ui:select:RevisionBased
           - description: |-
               Defines the version of Istio to install.
-              Must be one of: v1.31-latest, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29-latest, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
+              Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.10, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29-latest, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
             displayName: Istio Version
             path: version
             x-descriptors:
               - urn:alm:descriptor:com.tectonic.ui:fieldGroup:General
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31-latest
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.31.6
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.5
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.4
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.3
@@ -333,6 +338,7 @@ spec:
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.1
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.0
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30-latest
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.30.10
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.9
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.8
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.7
@@ -410,12 +416,13 @@ spec:
         specDescriptors:
           - description: |-
               Defines the version of Istio to install.
-              Must be one of: v1.31-latest, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29-latest, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
+              Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.10, v1.30.9, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.29-latest, v1.29.10, v1.29.9, v1.29.8, v1.29.7, v1.29.6, v1.29.5, v1.29.4, v1.29.3, v1.29.2, v1.29.1, v1.29.0.
             displayName: Istio Version
             path: version
             x-descriptors:
               - urn:alm:descriptor:com.tectonic.ui:fieldGroup:General
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31-latest
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.31.6
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.5
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.4
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.3
@@ -423,6 +430,7 @@ spec:
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.1
               - urn:alm:descriptor:com.tectonic.ui:select:v1.31.0
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30-latest
+              - urn:alm:descriptor:com.tectonic.ui:select:v1.30.10
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.9
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.8
               - urn:alm:descriptor:com.tectonic.ui:select:v1.30.7
@@ -460,6 +468,7 @@ spec:
     This version of the operator supports the following Istio versions:
 
     - v1.31-latest
+    - v1.31.6
     - v1.31.5
     - v1.31.4
     - v1.31.3
@@ -467,6 +476,7 @@ spec:
     - v1.31.1
     - v1.31.0
     - v1.30-latest
+    - v1.30.10
     - v1.30.9
     - v1.30.8
     - v1.30.7
@@ -949,6 +959,10 @@ spec:
                   images.v1_30_9.istiod: quay.io/sail-dev/pilot:1.30.9
                   images.v1_30_9.proxy: quay.io/sail-dev/proxyv2:1.30.9
                   images.v1_30_9.ztunnel: quay.io/sail-dev/ztunnel:1.30.9
+                  images.v1_30_10.cni: quay.io/sail-dev/install-cni:1.30.10
+                  images.v1_30_10.istiod: quay.io/sail-dev/pilot:1.30.10
+                  images.v1_30_10.proxy: quay.io/sail-dev/proxyv2:1.30.10
+                  images.v1_30_10.ztunnel: quay.io/sail-dev/ztunnel:1.30.10
                   images.v1_31_0.cni: quay.io/sail-dev/install-cni:1.31.0
                   images.v1_31_0.istiod: quay.io/sail-dev/pilot:1.31.0
                   images.v1_31_0.proxy: quay.io/sail-dev/proxyv2:1.31.0
@@ -973,6 +987,10 @@ spec:
                   images.v1_31_5.istiod: quay.io/sail-dev/pilot:1.31.5
                   images.v1_31_5.proxy: quay.io/sail-dev/proxyv2:1.31.5
                   images.v1_31_5.ztunnel: quay.io/sail-dev/ztunnel:1.31.5
+                  images.v1_31_6.cni: quay.io/sail-dev/install-cni:1.31.6
+                  images.v1_31_6.istiod: quay.io/sail-dev/pilot:1.31.6
+                  images.v1_31_6.proxy: quay.io/sail-dev/proxyv2:1.31.6
+                  images.v1_31_6.ztunnel: quay.io/sail-dev/ztunnel:1.31.6
                   kubectl.kubernetes.io/default-container: sail-operator
                 labels:
                   app.kubernetes.io/created-by: sailoperator
@@ -1002,7 +1020,7 @@ spec:
                       - --zap-log-level=info
                     command:
                       - /sail-operator
-                    image: quay.io/sail-dev/sail-operator:1.31.4
+                    image: quay.io/sail-dev/sail-operator:1.31.5
                     livenessProbe:
                       httpGet:
                         path: /healthz
@@ -1109,4 +1127,4 @@ spec:
   maturity: alpha
   provider:
     name: Red Hat, Inc.
-  version: 1.31.4
+  version: 1.31.5

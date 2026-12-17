@@ -3,7 +3,7 @@ kind: ZTunnel
 metadata:
   name: default
 spec:
-  version: v1.31.5
+  version: v1.31.6
   namespace: ztunnel
   targetRef:
     kind: Istio
