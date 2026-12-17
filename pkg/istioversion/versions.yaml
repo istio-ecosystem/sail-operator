@@ -79,106 +79,27 @@ versions:
       - https://blob.istio.io/istio-release/charts/ztunnel-1.31.0.tgz
   - name: v1.30-latest
     ref: v1.30.9
+    eol: true
   - name: v1.30.9
-    version: 1.30.9
-    repo: https://github.com/istio/istio
-    commit: 1.30.9
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.9.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.9.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.9.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.9.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.9.tgz
+    eol: true
   - name: v1.30.8
-    version: 1.30.8
-    repo: https://github.com/istio/istio
-    commit: 1.30.8
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.8.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.8.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.8.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.8.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.8.tgz
+    eol: true
   - name: v1.30.7
-    version: 1.30.7
-    repo: https://github.com/istio/istio
-    commit: 1.30.7
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.7.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.7.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.7.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.7.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.7.tgz
+    eol: true
   - name: v1.30.6
-    version: 1.30.6
-    repo: https://github.com/istio/istio
-    commit: 1.30.6
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.6.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.6.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.6.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.6.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.6.tgz
+    eol: true
   - name: v1.30.5
-    version: 1.30.5
-    repo: https://github.com/istio/istio
-    commit: 1.30.5
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.5.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.5.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.5.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.5.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.5.tgz
+    eol: true
   - name: v1.30.4
-    version: 1.30.4
-    repo: https://github.com/istio/istio
-    commit: 1.30.4
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.4.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.4.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.4.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.4.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.4.tgz
+    eol: true
   - name: v1.30.3
-    version: 1.30.3
-    repo: https://github.com/istio/istio
-    commit: 1.30.3
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.3.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.3.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.3.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.3.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.3.tgz
+    eol: true
   - name: v1.30.2
-    version: 1.30.2
-    repo: https://github.com/istio/istio
-    commit: 1.30.2
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.2.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.2.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.2.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.2.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.2.tgz
+    eol: true
   - name: v1.30.1
-    version: 1.30.1
-    repo: https://github.com/istio/istio
-    commit: 1.30.1
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.1.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.1.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.1.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.1.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.1.tgz
+    eol: true
   - name: v1.30.0
-    version: 1.30.0
-    repo: https://github.com/istio/istio
-    commit: 1.30.0
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.0.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.0.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.0.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.0.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.0.tgz
+    eol: true
   - name: v1.29-latest
     ref: v1.29.10
     eol: true
