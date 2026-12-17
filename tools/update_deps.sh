@@ -286,8 +286,8 @@ if [[ "${TOOLS_ONLY}" != "true" ]]; then
   make update-istio
 
   # Mirror the operand images between adding the new Istio version and generating the
-  # manifests that point at them. Istio stopped publishing to registry.istio.io as of
-  # 1.31 so the generated image references target the mirror.
+  # manifests that point at them. registry.istio.io/release was shut down on 2026-12-16,
+  # so the generated image references target the mirror.
   if [[ "${MIRROR_IMAGES}" == "true" ]]; then
     make mirror-istio-images
   else

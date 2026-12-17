@@ -16,15 +16,16 @@
 
 # Mirrors the Istio operand images, including all their variants, from SOURCE_HUB to MIRROR_HUB.
 #
-# Istio stopped publishing to registry.istio.io as of 1.31, so from that release on the
-# only upstream source is Docker Hub, which we can't pull from at runtime. tools/update_deps.sh
+# registry.istio.io/release was shut down on 2026-12-16, so the only upstream source
+# is Docker Hub, which we can't pull from at runtime. tools/update_deps.sh
 # runs this after adding a new Istio version but before generating the manifests that
 # reference it, so the images are always in place before anything points at them.
 #
-# Takes the path to versions.yaml, followed by one or more Istio minor releases,
-# defaulting to MIRROR_ISTIO_MINORS in the Makefile, and mirrors every matching
-# version in versions.yaml, e.g.:
+# Takes the path to versions.yaml, optionally followed by one or more Istio minor
+# releases, and mirrors every installable version in versions.yaml, or only those
+# belonging to the given minors, e.g.:
 #
+#   hack/mirror-istio-images.sh pkg/istioversion/versions.yaml
 #   hack/mirror-istio-images.sh pkg/istioversion/versions.yaml 1.31
 #
 # Requires crane to be authenticated against MIRROR_HUB.
@@ -49,12 +50,6 @@ CRANE=${CRANE:-crane}
 # When true, log what would be copied without copying anything.
 DRY_RUN=${DRY_RUN:-false}
 
-# Default to the minor releases configured in the Makefile when none are given.
-if [ $# -eq 0 ]; then
-  # shellcheck disable=SC2086 # MIRROR_ISTIO_MINORS is a space-separated list
-  set -- ${MIRROR_ISTIO_MINORS}
-fi
-
 for cmd in yq "${CRANE}"; do
   if ! command -v "${cmd}" &> /dev/null; then
     echo "${cmd} command not found. Please install ${cmd} to run this script."
@@ -62,17 +57,21 @@ for cmd in yq "${CRANE}"; do
   fi
 done
 
-# versionsForMinor prints the versions in versions.yaml belonging to the given minor
-# release. Aliases (which have a ref) have nothing of their own to mirror, EOL versions
+# mirroredVersions prints the versions in versions.yaml whose images are mirrored.
+# Aliases (which have a ref) have nothing of their own to mirror, EOL versions
 # aren't installable, and dev builds (which have a branch) aren't published to SOURCE_HUB.
-# $1: the minor release, e.g. 1.31
-function versionsForMinor() {
+function mirroredVersions() {
   yq '.versions[]
       | select(has("ref") | not)
       | select(.eol != true)
       | select(has("branch") | not)
-      | select(.version == "'"${1}"'.*")
       | .version' "${VERSIONS_YAML_PATH}"
+}
+
+# versionsForMinor prints the mirrored versions belonging to the given minor release.
+# $1: the minor release, e.g. 1.31
+function versionsForMinor() {
+  mirroredVersions | awk -v prefix="${1}." 'index($0, prefix) == 1'
 }
 
 # get_digest prints the digest of an image, nothing if the image doesn't exist, and
@@ -94,6 +93,12 @@ function get_digest() {
   echo "  ERROR: failed to get digest for ${image_ref}" >&2
   return 1
 }
+
+# Default to the minor releases of all mirrored versions when none are given.
+if [ $# -eq 0 ]; then
+  # shellcheck disable=SC2046 # the minors are a whitespace-separated list
+  set -- $(mirroredVersions | cut -d. -f1,2 | sort -uV)
+fi
 
 failures=()
 
