@@ -19,9 +19,9 @@
 # Sourced by hack/download-charts.sh, which points the charts at the right registry,
 # and by hack/mirror-istio-images.sh, which populates the mirror.
 #
-# Istio stopped publishing to registry.istio.io as of 1.31; those releases only exist
-# on Docker Hub, which we can't pull from at runtime. Releases older than that are
-# still published to registry.istio.io/release, so nothing has to be mirrored for them.
+# Istio only publishes images to Docker Hub, which we can't pull from at runtime.
+# registry.istio.io/release, which hosted releases up to 1.30, was shut down on
+# 2026-12-16, so the images of the minors in MIRROR_ISTIO_MINORS are mirrored to MIRROR_HUB.
 
 ISTIO_HUB_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 MAKEFILE=${MAKEFILE:-"$(dirname "${ISTIO_HUB_DIR}")/Makefile.core.mk"}
@@ -46,7 +46,9 @@ SOURCE_HUB=${SOURCE_HUB:-"docker.io/istio"}
 # Registry holding the mirrored images.
 MIRROR_HUB=${MIRROR_HUB:-"quay.io/sail-dev"}
 
-# Registry holding the images that upstream still publishes itself.
+# Registry the charts of the minors not in MIRROR_ISTIO_MINORS point at. This was
+# upstream's own registry, but it was shut down on 2026-12-16, so those versions can only
+# be installed if their images are pulled from elsewhere.
 UPSTREAM_HUB=${UPSTREAM_HUB:-"registry.istio.io/release"}
 
 # Operand images referenced by the Istio charts.

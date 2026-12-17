@@ -200,12 +200,13 @@ EOF
   fi
 }
 
-# Upstream is inconsistent about which registry it defaults to: charts up to 1.29.x
-# ship docker.io/istio, while newer ones ship registry.istio.io/release. Both hosted
-# the same official images and they were an exact match, but as of 1.31 upstream only
-# publishes to Docker Hub, which we can't pull from at runtime. So this function pins
-# the hub to UPSTREAM_HUB for the older releases and to MIRROR_HUB (populated by
-# hack/mirror-istio-images.sh) for 1.31 and newer, regardless of what the chart shipped.
+# Upstream is inconsistent about which registry it defaults to: most charts ship
+# docker.io/istio, but 1.30.0 through 1.30.8 ship registry.istio.io/release. Both hosted
+# the same official images and they were an exact match, but registry.istio.io/release
+# was shut down on 2026-12-16 and upstream now only publishes to Docker Hub, which we
+# can't pull from at runtime. So this function pins the hub to MIRROR_HUB (populated by
+# hack/mirror-istio-images.sh) for the minors in MIRROR_ISTIO_MINORS and to UPSTREAM_HUB
+# for the rest, regardless of what the chart shipped.
 # This runs after replaceChartsNSForAlphaRelease, so charts that still point at
 # registry.istio.io/testing (dev builds) are left alone, since those images are
 # published there and nowhere else.
@@ -229,9 +230,10 @@ function normalizeChartHub() {
 }
 
 # The alpha/beta releases from istio-release.storage.googleapis.com (or blob.istio.io/istio-release)
-# may specify registry.istio.io/testing in their charts, but the images are actually published
+# may specify registry.istio.io/testing in their charts, but the images were actually published
 # to registry.istio.io/release. This function replaces /testing/ with /release/ only for
-# official releases from istio-release.storage.googleapis.com or blob.istio.io/istio-release.
+# official releases from istio-release.storage.googleapis.com or blob.istio.io/istio-release,
+# and normalizeChartHub then replaces registry.istio.io/release with the final hub.
 # Dev builds from istio-build/dev/ should keep /testing/ as their images are published there.
 function replaceChartsNSForAlphaRelease() {
   local is_official_release=false

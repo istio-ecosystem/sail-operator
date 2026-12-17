@@ -16,8 +16,8 @@
 
 # Mirrors the Istio operand images from SOURCE_HUB to MIRROR_HUB.
 #
-# Istio stopped publishing to registry.istio.io as of 1.31, so from that release on the
-# only upstream source is Docker Hub, which we can't pull from at runtime. tools/update_deps.sh
+# registry.istio.io/release was shut down on 2026-12-16, so the only upstream source
+# is Docker Hub, which we can't pull from at runtime. tools/update_deps.sh
 # runs this after adding a new Istio version but before generating the manifests that
 # reference it, so the images are always in place before anything points at them.
 #
