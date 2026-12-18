@@ -35,7 +35,10 @@ var (
 	FipsEnableFilePath = "/proc/sys/crypto/fips_enabled"
 )
 
-var istio1_30 = semver.MustParse("1.30.0")
+// isVersionAfter1_30 reports whether v has a major.minor version greater than 1.30.
+func isVersionAfter1_30(v *semver.Version) bool {
+	return v != nil && (v.Major() > 1 || (v.Major() == 1 && v.Minor() > 30))
+}
 
 // detectFipsMode checks if FIPS mode is enabled in the system.
 func init() {
@@ -75,7 +78,7 @@ func ApplyFipsValues(values *v1.Values, version string) error {
 	// FIPS mode for go1.26, which is what setting fips-140-3 enables,
 	// is certified on platforms with an openssl backend i.e. OpenShift.
 	policy := fips140_2
-	if v.GreaterThan(istio1_30) {
+	if isVersionAfter1_30(v) {
 		policy = fips140_3
 	}
 
@@ -103,7 +106,7 @@ func ApplyZTunnelFipsValues(values *v1.ZTunnelValues, version string) {
 	if err != nil {
 		log.Warnf("failed to parse ztunnel version %q: %v", version, err)
 	}
-	if v != nil && v.GreaterThan(istio1_30) {
+	if isVersionAfter1_30(v) {
 		if values.ZTunnel != nil && values.ZTunnel.Env != nil {
 			delete(values.ZTunnel.Env, "TLS12_ENABLED")
 		}
