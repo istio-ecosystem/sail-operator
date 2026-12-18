@@ -1,8 +1,0 @@
-category: fixed
-title: Pull Istio 1.29 and 1.30 images from quay.io/sail-dev
-description: |
-  registry.istio.io/release, which hosted the Istio 1.29.x and 1.30.x images,
-  was permanently shut down on 2026-12-16, so those versions could no longer be
-  installed. Their images are now mirrored from Docker Hub to quay.io/sail-dev,
-  as was already done for 1.31, and the default image references point there.
-issueLink: https://github.com/istio/istio/issues/61467
