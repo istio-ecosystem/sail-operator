@@ -91,15 +91,7 @@ versions:
     ref: v1.30.10
     eol: true
   - name: v1.30.10
-    version: 1.30.10
-    repo: https://github.com/istio/istio
-    commit: 1.30.10
-    charts:
-      - https://blob.istio.io/istio-release/charts/base-1.30.10.tgz
-      - https://blob.istio.io/istio-release/charts/istiod-1.30.10.tgz
-      - https://blob.istio.io/istio-release/charts/gateway-1.30.10.tgz
-      - https://blob.istio.io/istio-release/charts/cni-1.30.10.tgz
-      - https://blob.istio.io/istio-release/charts/ztunnel-1.30.10.tgz
+    eol: true
   - name: v1.30.9
     eol: true
   - name: v1.30.8

@@ -30,10 +30,6 @@ deployment:
     images.v1_31_0.istiod: quay.io/sail-dev/pilot:1.31.0
     images.v1_31_0.proxy: quay.io/sail-dev/proxyv2:1.31.0
     images.v1_31_0.cni: quay.io/sail-dev/install-cni:1.31.0
-    images.v1_30_10.ztunnel: registry.istio.io/release/ztunnel:1.30.10
-    images.v1_30_10.istiod: registry.istio.io/release/pilot:1.30.10
-    images.v1_30_10.proxy: registry.istio.io/release/proxyv2:1.30.10
-    images.v1_30_10.cni: registry.istio.io/release/install-cni:1.30.10
     images.v1_33_0-alpha_b3a7df8f.ztunnel: registry.istio.io/testing/ztunnel:1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840
     images.v1_33_0-alpha_b3a7df8f.istiod: registry.istio.io/testing/pilot:1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840
     images.v1_33_0-alpha_b3a7df8f.proxy: registry.istio.io/testing/proxyv2:1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840
@@ -61,7 +57,6 @@ csv:
     - v1.31.2
     - v1.31.1
     - v1.31.0
-    - v1.30.10
     - master
     - v1.33.0-alpha.b3a7df8f
 
