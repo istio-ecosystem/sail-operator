@@ -97,6 +97,11 @@ func (r *ZTunnelReconciler) ComputeValues(
 		return nil, fmt.Errorf("failed to apply vendor defaults: %w", err)
 	}
 
+	userHelmValues, err := helm.FromValues(userValues)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert user values: %w", err)
+	}
+
 	var mergedHelmValues helm.Values
 	if len(baseValues) > 0 && baseValues[0] != nil {
 		// Apply base values (from IstioRevision) on top of profile defaults, like an additional profile
@@ -107,14 +112,14 @@ func (r *ZTunnelReconciler) ComputeValues(
 		}
 
 		// Apply user values on top so they always take precedence
-		mergedHelmValues, err = istiovalues.ApplyUserValues(mergedHelmValues, helm.FromValues(userValues))
+		mergedHelmValues, err = istiovalues.ApplyUserValues(mergedHelmValues, userHelmValues)
 		if err != nil {
 			return nil, fmt.Errorf("failed to apply user values: %w", err)
 		}
 	} else {
 		// Apply userValues on top of defaultValues from profiles
 		mergedHelmValues, err = istiovalues.ApplyProfilesAndPlatform(
-			r.cfg.ResourceFS, resolvedVersion, r.cfg.Platform, r.cfg.DefaultProfile, ztunnelProfile, helm.FromValues(userValues))
+			r.cfg.ResourceFS, resolvedVersion, r.cfg.Platform, r.cfg.DefaultProfile, ztunnelProfile, userHelmValues)
 		if err != nil {
 			return nil, fmt.Errorf("failed to apply profile: %w", err)
 		}
@@ -132,7 +137,15 @@ func (r *ZTunnelReconciler) ComputeValues(
 	// This step was not required for the IstioCNI resource because the Helm templates[*] automatically override values.cni
 	// [*]https://github.com/istio/istio/blob/0200fd0d4c3963a72f36987c2e8c2887df172abf/manifests/charts/istio-cni/templates/zzy_descope_legacy.yaml#L3
 	// However, ztunnel charts do not have such a file, hence we are manually applying the mergeOperation here.
-	finalHelmValues, err := istiovalues.ApplyUserValues(helm.FromValues(mergedHelmValues), helm.FromValues(userValues.ZTunnel))
+	mergedBase, err := helm.FromValues(mergedHelmValues)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert merged values: %w", err)
+	}
+	ztunnelOverrides, err := helm.FromValues(userValues.ZTunnel)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert ztunnel user overrides: %w", err)
+	}
+	finalHelmValues, err := istiovalues.ApplyUserValues(mergedBase, ztunnelOverrides)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply user overrides: %w", err)
 	}

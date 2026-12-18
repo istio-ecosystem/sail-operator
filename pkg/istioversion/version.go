@@ -274,18 +274,22 @@ func GetOldestAndNewestMinorVersions(mode DataPlaneMode) (oldestVer, newestVer V
 	return filtered[len(filtered)-1], filtered[0], nil
 }
 
-// GetLatestAmbientVersion returns the latest supported version for ambient mode
-// Ambient mode requires Istio 1.24+, and FIPS clusters require 1.28+
-func GetLatestAmbientVersion() VersionInfo {
+// GetLatestAmbientVersion returns the latest supported version for ambient mode.
+// Ambient mode requires Istio 1.24+, and FIPS clusters require 1.28+.
+func GetLatestAmbientVersion() (VersionInfo, error) {
 	versions := GetLatestPatchVersions()
+	if len(versions) == 0 {
+		return VersionInfo{}, fmt.Errorf("no Istio versions available")
+	}
+
 	minVer := Ambient.minVersion()
 
 	for _, version := range versions {
 		if version.Version.LessThan(minVer) {
 			continue
 		}
-		return version
+		return version, nil
 	}
 	// Fallback to the last version if no suitable version found
-	return versions[len(versions)-1]
+	return versions[len(versions)-1], nil
 }

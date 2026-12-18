@@ -48,8 +48,13 @@ func ComputeValues(
 		return nil, fmt.Errorf("failed to apply vendor defaults: %w", err)
 	}
 
+	userHelmValues, err := helm.FromValues(userValues)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert user values: %w", err)
+	}
+
 	// apply userValues on top of defaultValues from profiles
-	mergedHelmValues, err := istiovalues.ApplyProfilesAndPlatform(resourceFS, version, platform, defaultProfile, userProfile, helm.FromValues(userValues))
+	mergedHelmValues, err := istiovalues.ApplyProfilesAndPlatform(resourceFS, version, platform, defaultProfile, userProfile, userHelmValues)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply profile: %w", err)
 	}

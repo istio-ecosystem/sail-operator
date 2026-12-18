@@ -44,13 +44,14 @@ var _ = Describe("Migration Procedure Validation", Ordered,
 		SetDefaultEventuallyTimeout(time.Duration(defaultTimeout) * time.Second)
 		SetDefaultEventuallyPollingInterval(time.Second)
 
-		version := istioversion.GetLatestAmbientVersion()
+		version, versionErr := istioversion.GetLatestAmbientVersion()
 
 		Context(fmt.Sprintf("Migration from sidecar to ambient with Istio %s version", version.Version), func() {
 			var clr cleaner.Cleaner
 			workloadNamespace := "workload-migration"
 
 			BeforeAll(func(ctx SpecContext) {
+				Expect(versionErr).NotTo(HaveOccurred())
 				clr = cleaner.New(cl)
 				clr.Record(ctx)
 
