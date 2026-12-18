@@ -68,10 +68,9 @@ func TestCRDOwnershipLabelEmptyValidation(t *testing.T) {
 }
 
 func TestValidateOptions(t *testing.T) {
-	eol := istioversion.EOLVersions()
-	if len(eol) == 0 {
-		t.Fatal("expected at least one end-of-life version")
-	}
+	// A vendor can point VERSIONS_YAML_FILE at a file with no end-of-life
+	// entries. Use a fixed name so this test does not depend on that file.
+	const eolVersion = "v0.9.0"
 
 	tests := []struct {
 		name    string
@@ -100,7 +99,7 @@ func TestValidateOptions(t *testing.T) {
 		},
 		{
 			name:    "EOL version",
-			opts:    Options{Namespace: "istio-system", Version: eol[0]},
+			opts:    Options{Namespace: "istio-system", Version: eolVersion},
 			wantErr: true,
 		},
 	}
