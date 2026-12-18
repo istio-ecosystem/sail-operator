@@ -208,10 +208,12 @@ var _ = Describe("IstioRevision resource", Label("istiorevision"), Ordered, func
 		It("shows dependencies healthy when IstioCNI is healthy", func() {
 			dsKey := client.ObjectKey{Name: "istio-cni-node", Namespace: cni.Spec.Namespace}
 			ds := &appsv1.DaemonSet{}
-			Expect(k8sClient.Get(ctx, dsKey, ds)).To(Succeed())
-			ds.Status.CurrentNumberScheduled = 3
-			ds.Status.NumberReady = 3
-			Expect(k8sClient.Status().Update(ctx, ds)).To(Succeed())
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, dsKey, ds)).To(Succeed())
+				ds.Status.CurrentNumberScheduled = 3
+				ds.Status.NumberReady = 3
+				g.Expect(k8sClient.Status().Update(ctx, ds)).To(Succeed())
+			}).Should(Succeed())
 
 			expectCNICondition(ctx, v1.IstioCNIConditionReady, metav1.ConditionTrue)
 			expectCondition(ctx, revName, v1.IstioRevisionConditionDependenciesHealthy, metav1.ConditionTrue)
@@ -295,10 +297,12 @@ var _ = Describe("IstioRevision resource", Label("istiorevision"), Ordered, func
 		It("shows dependencies healthy when ZTunnel is healthy", func() {
 			dsKey := client.ObjectKey{Name: "ztunnel", Namespace: ztunnel.Spec.Namespace}
 			ds := &appsv1.DaemonSet{}
-			Expect(k8sClient.Get(ctx, dsKey, ds)).To(Succeed())
-			ds.Status.CurrentNumberScheduled = 3
-			ds.Status.NumberReady = 3
-			Expect(k8sClient.Status().Update(ctx, ds)).To(Succeed())
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, dsKey, ds)).To(Succeed())
+				ds.Status.CurrentNumberScheduled = 3
+				ds.Status.NumberReady = 3
+				g.Expect(k8sClient.Status().Update(ctx, ds)).To(Succeed())
+			}).Should(Succeed())
 
 			expectZTunnelCondition(ctx, v1.ZTunnelConditionReady, metav1.ConditionTrue)
 			expectCondition(ctx, revName, v1.IstioRevisionConditionDependenciesHealthy, metav1.ConditionTrue)
