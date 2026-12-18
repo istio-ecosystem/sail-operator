@@ -30,8 +30,8 @@ require (
 	gomodules.xyz/jsonpatch/v2 v2.5.0
 	gopkg.in/yaml.v3 v3.0.1
 	helm.sh/helm/v4 v4.3.3
-	istio.io/client-go v1.32.0-alpha.0.0.20261214114738-dbff393ecb4d
-	istio.io/istio v0.0.0-20261215005922-5ef70211623e
+	istio.io/client-go v1.32.0-alpha.0.0.20261215171624-cdab0471f265
+	istio.io/istio v0.0.0-20261218005952-b3a7df8f5fb5
 	k8s.io/api v0.37.2
 	k8s.io/apiextensions-apiserver v0.37.2
 	k8s.io/apimachinery v0.37.2
@@ -174,7 +174,7 @@ require (
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
-	istio.io/api v1.32.0-alpha.0.0.20261214114237-16dce42fd310 // indirect
+	istio.io/api v1.32.0-alpha.0.0.20261215171123-f33d510a75c6 // indirect
 	k8s.io/apiserver v0.37.2 // indirect
 	k8s.io/component-base v0.37.2 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect

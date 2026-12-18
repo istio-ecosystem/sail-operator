@@ -181,6 +181,13 @@ spec:
                         serverCertificate:
                           description: REQUIRED if mode is `SIMPLE` or `MUTUAL`.
                           type: string
+                        signatureAlgorithms:
+                          description: 'Optional: If specified, the TLS connection
+                            will only support the specified signature algorithms,
+                            in order of preference.'
+                          items:
+                            type: string
+                          type: array
                         subjectAltNames:
                           description: A list of alternate names to verify the subject
                             identity in the certificate presented by the client.
@@ -475,6 +482,13 @@ spec:
                         serverCertificate:
                           description: REQUIRED if mode is `SIMPLE` or `MUTUAL`.
                           type: string
+                        signatureAlgorithms:
+                          description: 'Optional: If specified, the TLS connection
+                            will only support the specified signature algorithms,
+                            in order of preference.'
+                          items:
+                            type: string
+                          type: array
                         subjectAltNames:
                           description: A list of alternate names to verify the subject
                             identity in the certificate presented by the client.
@@ -769,6 +783,13 @@ spec:
                         serverCertificate:
                           description: REQUIRED if mode is `SIMPLE` or `MUTUAL`.
                           type: string
+                        signatureAlgorithms:
+                          description: 'Optional: If specified, the TLS connection
+                            will only support the specified signature algorithms,
+                            in order of preference.'
+                          items:
+                            type: string
+                          type: array
                         subjectAltNames:
                           description: A list of alternate names to verify the subject
                             identity in the certificate presented by the client.

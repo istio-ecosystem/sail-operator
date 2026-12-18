@@ -66,7 +66,7 @@ spec:
           spec:
             default:
               namespace: ztunnel
-              version: v1.31.5
+              version: v1.31.6
             description: ZTunnelSpec defines the desired state of ZTunnel
             properties:
               namespace:
@@ -3660,12 +3660,13 @@ spec:
                     type: object
                 type: object
               version:
-                default: v1.31.5
+                default: v1.31.6
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31-latest, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.5ef70211.
+                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30.10, master, v1.33.0-alpha.b3a7df8f.
                 enum:
                 - v1.31-latest
+                - v1.31.6
                 - v1.31.5
                 - v1.31.4
                 - v1.31.3
@@ -3673,6 +3674,7 @@ spec:
                 - v1.31.1
                 - v1.31.0
                 - v1.30-latest
+                - v1.30.10
                 - v1.30.9
                 - v1.30.8
                 - v1.30.7
@@ -3743,7 +3745,7 @@ spec:
                 - v1.24.1
                 - v1.24.0
                 - master
-                - v1.33.0-alpha.5ef70211
+                - v1.33.0-alpha.b3a7df8f
                 type: string
             required:
             - namespace
@@ -3856,7 +3858,7 @@ spec:
             default:
               namespace: ztunnel
               profile: ambient
-              version: v1.31.5
+              version: v1.31.6
             description: ZTunnelSpec defines the desired state of ZTunnel
             properties:
               namespace:
@@ -7448,12 +7450,13 @@ spec:
                     type: object
                 type: object
               version:
-                default: v1.31.5
+                default: v1.31.6
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31-latest, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.5ef70211.
+                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30.10, master, v1.33.0-alpha.b3a7df8f.
                 enum:
                 - v1.31-latest
+                - v1.31.6
                 - v1.31.5
                 - v1.31.4
                 - v1.31.3
@@ -7461,6 +7464,7 @@ spec:
                 - v1.31.1
                 - v1.31.0
                 - v1.30-latest
+                - v1.30.10
                 - v1.30.9
                 - v1.30.8
                 - v1.30.7
@@ -7531,7 +7535,7 @@ spec:
                 - v1.24.1
                 - v1.24.0
                 - master
-                - v1.33.0-alpha.5ef70211
+                - v1.33.0-alpha.b3a7df8f
                 type: string
             required:
             - namespace

@@ -36,6 +36,22 @@ const (
 	ResourceScopeNamespace ResourceScope = "namespace"
 )
 
+// Selects which resources a release of the istiod or gateway chart renders.
+// +kubebuilder:validation:Enum=default;shared;workload
+type ResourceGroup string
+
+const (
+	// Render every resource, as a single release does.
+	ResourceGroupDefault ResourceGroup = "default"
+	// Render everything except the Deployment and HorizontalPodAutoscaler. The Service and
+	// PodDisruptionBudget select the pods of every `workload` release of the same revision.
+	ResourceGroupShared ResourceGroup = "shared"
+	// Render only the Deployment and HorizontalPodAutoscaler, named after the release. The Deployment
+	// selector adds `app.kubernetes.io/instance: <release>`, so each HorizontalPodAutoscaler only
+	// counts the pods of its own release.
+	ResourceGroupWorkload ResourceGroup = "workload"
+)
+
 // Mode for the ingress controller.
 // +kubebuilder:validation:Enum=UNSPECIFIED;DEFAULT;STRICT;OFF
 type IngressControllerMode string
@@ -725,6 +741,9 @@ type PilotConfig struct {
 	TrafficDistribution *string `json:"trafficDistribution,omitempty"`
 	// The terminationMessagePolicy of the discovery container.
 	TerminationMessagePolicy *string `json:"terminationMessagePolicy,omitempty"`
+	// Selects which resources this release renders, so one istiod revision can be installed as one `shared`
+	// release plus several `workload` releases, for example one per zone.
+	ResourceGroup ResourceGroup `json:"resourceGroup,omitempty"`
 }
 
 // Configuration for the istiod PodDisruptionBudget.
@@ -1412,7 +1431,7 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\x04mode\x18\x02 \x01(\x0e29.istio.operator.v1alpha1.OutboundTrafficPolicyConfig.ModeR\x04mode\"(\n" +
 	"\x04Mode\x12\r\n" +
 	"\tALLOW_ANY\x10\x00\x12\x11\n" +
-	"\rREGISTRY_ONLY\x10\x01\"\xd8\x17\n" +
+	"\rREGISTRY_ONLY\x10\x01\"\xa6\x18\n" +
 	"\vPilotConfig\x124\n" +
 	"\aenabled\x18\x01 \x01(\v2\x1a.google.protobuf.BoolValueR\aenabled\x12F\n" +
 	"\x10autoscaleEnabled\x18\x02 \x01(\v2\x1a.google.protobuf.BoolValueR\x10autoscaleEnabled\x12\"\n" +
@@ -1467,7 +1486,8 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\x12trustedZtunnelName\x18E \x01(\tR\x12trustedZtunnelName\x12(\n" +
 	"\x0fminReadySeconds\x18G \x01(\x05R\x0fminReadySeconds\x120\n" +
 	"\x13trafficDistribution\x18H \x01(\tR\x13trafficDistribution\x12:\n" +
-	"\x18terminationMessagePolicy\x18I \x01(\tR\x18terminationMessagePolicy\"\xea\x02\n" +
+	"\x18terminationMessagePolicy\x18I \x01(\tR\x18terminationMessagePolicy\x12L\n" +
+	"\rresourceGroup\x18J \x01(\x0e2&.istio.operator.v1alpha1.ResourceGroupR\rresourceGroup\"\xea\x02\n" +
 	"\x19PodDisruptionBudgetConfig\x12:\n" +
 	"\fminAvailable\x18\x01 \x01(\v2\x16.google.protobuf.ValueR\fminAvailable\x12>\n" +
 	"\x0emaxUnavailable\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x0emaxUnavailable\x12>\n" +
@@ -1647,7 +1667,12 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\tundefined\x10\x00\x12\a\n" +
 	"\x03all\x10\x01\x12\v\n" +
 	"\acluster\x10\x02\x12\r\n" +
-	"\tnamespace\x10\x03*J\n" +
+	"\tnamespace\x10\x03*6\n" +
+	"\rResourceGroup\x12\v\n" +
+	"\adefault\x10\x00\x12\n" +
+	"\n" +
+	"\x06shared\x10\x01\x12\f\n" +
+	"\bworkload\x10\x02*J\n" +
 	"\x15ingressControllerMode\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\v\n" +
 	"\aDEFAULT\x10\x01\x12\n" +
@@ -2339,9 +2364,18 @@ type MeshConfig struct {
 	// that namespace when Istiod acts as a registration authority
 	// (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the
 	// Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value.
-	// If the map is non-empty, any CreateCertificate request whose caller namespace
-	// is not present in the map, or whose requested signer does not match, is
-	// rejected. If the map is empty, no signer authorization is enforced (default,
+	// If the map is non-empty, a CreateCertificate request for a non-default signer
+	// (i.e. `ISTIO_META_CERT_SIGNER` is set) is rejected with `PermissionDenied`
+	// unless the namespace of every identity in the CSR is present in the map and
+	// mapped to the requested signer. Requests that do not set a signer use the
+	// default signer and are always allowed, so namespaces that are not present in
+	// the map are restricted to the default signer.
+	// A mapped namespace may still use the default signer: the map restricts which
+	// non-default signer a namespace may request, it does not lock a namespace to
+	// its mapped signer. The default signer remains available to all namespaces.
+	// Only the namespace of the SPIFFE identity is matched; the trust domain is
+	// ignored, so the same entry applies to that namespace in every trust domain.
+	// If the map is empty, no signer authorization is enforced (default,
 	// backward-compatible behavior).
 	CertSignerNamespaceMap map[string]string `json:"certSignerNamespaceMap,omitempty"`
 }
