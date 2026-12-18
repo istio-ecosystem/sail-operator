@@ -63,12 +63,6 @@ func DefaultImageDigests() map[string]config.IstioImageConfig {
 			CNIImage:     "quay.io/sail-dev/install-cni:1.31.0",
 			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.0",
 		},
-		"v1.30.10": {
-			IstiodImage:  "registry.istio.io/release/pilot:1.30.10",
-			ProxyImage:   "registry.istio.io/release/proxyv2:1.30.10",
-			CNIImage:     "registry.istio.io/release/install-cni:1.30.10",
-			ZTunnelImage: "registry.istio.io/release/ztunnel:1.30.10",
-		},
 		"v1.33.0-alpha.b3a7df8f": {
 			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840",
 			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840",
