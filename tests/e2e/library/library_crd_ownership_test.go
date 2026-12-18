@@ -18,9 +18,12 @@ package library
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/istio-ecosystem/sail-operator/chart"
@@ -108,25 +111,40 @@ func forEachChartCRD(fn func(obj *unstructured.Unstructured)) {
 func deleteAllIstioCRDs(ctx context.Context) {
 	var names []string
 	forEachChartCRD(func(obj *unstructured.Unstructured) {
-		name := obj.GetName()
-		names = append(names, name)
+		names = append(names, obj.GetName())
+	})
+
+	// The apiserver's CRD finalizer can hang for minutes if its unpaginated list of a CRD's
+	// instances fails with "storage is (re)initializing", so wait until that list succeeds.
+	Eventually(func(g Gomega) {
+		crds := &apiextensionsv1.CustomResourceDefinitionList{}
+		g.Expect(cl.List(ctx, crds)).To(Succeed())
+		errs := make([]error, len(crds.Items))
+		var wg sync.WaitGroup
+		for i, crd := range crds.Items {
+			for _, v := range crd.Spec.Versions {
+				if v.Storage && slices.Contains(names, crd.Name) {
+					gvr := schema.GroupVersionResource{Group: crd.Spec.Group, Version: v.Name, Resource: crd.Spec.Names.Plural}
+					wg.Go(func() { _, errs[i] = dynamicClient.Resource(gvr).List(ctx, metav1.ListOptions{}) })
+				}
+			}
+		}
+		wg.Wait()
+		g.Expect(errors.Join(errs...)).NotTo(HaveOccurred())
+	}).Should(Succeed())
+
+	for _, name := range names {
 		err := dynamicClient.Resource(crdGVR).Delete(ctx, name, metav1.DeleteOptions{})
 		if err != nil && !apierrors.IsNotFound(err) {
 			GinkgoWriter.Printf("Warning: failed to delete CRD %s: %v\n", name, err)
 		}
-	})
-	if len(names) == 0 {
-		return
 	}
 
 	Eventually(func(g Gomega) {
-		for _, name := range names {
-			_, err := dynamicClient.Resource(crdGVR).Get(ctx, name, metav1.GetOptions{})
-			if apierrors.IsNotFound(err) {
-				continue
-			}
-			g.Expect(err).NotTo(HaveOccurred(), "unexpected error getting CRD %s", name)
-			g.Expect(false).To(BeTrue(), "CRD %s still exists (may still be terminating)", name)
+		crds := &apiextensionsv1.CustomResourceDefinitionList{}
+		g.Expect(cl.List(ctx, crds)).To(Succeed())
+		for _, crd := range crds.Items {
+			g.Expect(names).NotTo(ContainElement(crd.Name), "CRD %s still exists (may still be terminating)", crd.Name)
 		}
 	}).Should(Succeed())
 }
