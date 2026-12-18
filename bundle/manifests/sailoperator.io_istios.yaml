@@ -88,7 +88,7 @@ spec:
               namespace: istio-system
               updateStrategy:
                 type: InPlace
-              version: v1.31.5
+              version: v1.31.6
             description: IstioSpec defines the desired state of Istio
             properties:
               namespace:
@@ -2963,9 +2963,18 @@ spec:
                           that namespace when Istiod acts as a registration authority
                           (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the
                           Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value.
-                          If the map is non-empty, any CreateCertificate request whose caller namespace
-                          is not present in the map, or whose requested signer does not match, is
-                          rejected. If the map is empty, no signer authorization is enforced (default,
+                          If the map is non-empty, a CreateCertificate request for a non-default signer
+                          (i.e. `ISTIO_META_CERT_SIGNER` is set) is rejected with `PermissionDenied`
+                          unless the namespace of every identity in the CSR is present in the map and
+                          mapped to the requested signer. Requests that do not set a signer use the
+                          default signer and are always allowed, so namespaces that are not present in
+                          the map are restricted to the default signer.
+                          A mapped namespace may still use the default signer: the map restricts which
+                          non-default signer a namespace may request, it does not lock a namespace to
+                          its mapped signer. The default signer remains available to all namespaces.
+                          Only the namespace of the SPIFFE identity is matched; the trust domain is
+                          ignored, so the same entry applies to that namespace in every trust domain.
+                          If the map is empty, no signer authorization is enforced (default,
                           backward-compatible behavior).
                         type: object
                       certificates:
@@ -10448,6 +10457,15 @@ spec:
                           Deprecated: Marked as deprecated in pkg/apis/values_types.proto.
                         format: int32
                         type: integer
+                      resourceGroup:
+                        description: |-
+                          Selects which resources this release renders, so one istiod revision can be installed as one `shared`
+                          release plus several `workload` releases, for example one per zone.
+                        enum:
+                        - default
+                        - shared
+                        - workload
+                        type: string
                       resources:
                         description: |-
                           K8s resources settings.
@@ -13164,12 +13182,13 @@ spec:
                     type: object
                 type: object
               version:
-                default: v1.31.5
+                default: v1.31.6
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31-latest, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.5ef70211.
+                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30.10, master, v1.33.0-alpha.b3a7df8f.
                 enum:
                 - v1.31-latest
+                - v1.31.6
                 - v1.31.5
                 - v1.31.4
                 - v1.31.3
@@ -13177,6 +13196,7 @@ spec:
                 - v1.31.1
                 - v1.31.0
                 - v1.30-latest
+                - v1.30.10
                 - v1.30.9
                 - v1.30.8
                 - v1.30.7
@@ -13259,7 +13279,7 @@ spec:
                 - v1.22.5
                 - v1.21.6
                 - master
-                - v1.33.0-alpha.5ef70211
+                - v1.33.0-alpha.b3a7df8f
                 type: string
             required:
             - namespace
