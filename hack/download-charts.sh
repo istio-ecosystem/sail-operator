@@ -196,20 +196,29 @@ EOF
   fi
 }
 
-# The charts use docker.io as the default registry, but this leads to issues
-# because of Docker Hub's rate limiting. This function modifies the hub field
-# in all charts to use registry.istio.io/release instead of docker.io/istio.
-# registry.istio.io also contains the official images for Istio and they are an exact match.
-function replaceDockerHubWithRegistryIstio() {
-  echo "replacing docker.io/istio with registry.istio.io/release in all charts"
+# Upstream is inconsistent about which registry it defaults to: most charts ship
+# docker.io/istio, but 1.30.0 through 1.30.8 ship registry.istio.io/release. Both hosted
+# the same official images, but registry.istio.io/release was shut down on 2026-12-16 and
+# upstream now only publishes to Docker Hub, which we can't pull from at runtime because
+# of its rate limiting. The operand images are therefore mirrored to MIRROR_HUB and this
+# function pins the hub in all charts to it, regardless of what the chart shipped.
+# This runs after replaceChartsNSForAlphaRelease, so charts that still point at
+# registry.istio.io/testing (dev builds) are left alone, since those images are
+# published there and nowhere else.
+MIRROR_HUB=${MIRROR_HUB:-quay.io/sail-dev}
+function normalizeChartHub() {
+  echo "setting hub to ${MIRROR_HUB} in all charts"
 
-  find "${CHARTS_DIR}" -name values.yaml -exec sed -i 's/hub: docker.io\/istio/hub: registry.istio.io\/release/g' {} \;
+  find "${CHARTS_DIR}" -name values.yaml -exec sed -i \
+    -e "s|hub: docker.io/istio|hub: ${MIRROR_HUB}|g" \
+    -e "s|hub: registry.istio.io/release|hub: ${MIRROR_HUB}|g" {} \;
 }
 
 # The alpha/beta releases from istio-release.storage.googleapis.com may specify
-# registry.istio.io/testing in their charts, but the images are actually published
+# registry.istio.io/testing in their charts, but the images were actually published
 # to registry.istio.io/release. This function replaces /testing/ with /release/ only for
-# official releases from istio-release.storage.googleapis.com.
+# official releases from istio-release.storage.googleapis.com, and normalizeChartHub
+# then replaces registry.istio.io/release with MIRROR_HUB.
 # Dev builds from istio-build/dev/ should keep /testing/ as their images are published there.
 function replaceChartsNSForAlphaRelease() {
   local is_official_release=false
@@ -283,7 +292,7 @@ if ! downloadRequired && [ "${FORCE_DOWNLOADS}" != "true" ] ; then
 fi
 downloadIstioManifests
 patchIstioCharts
-replaceDockerHubWithRegistryIstio
 replaceChartsNSForAlphaRelease
+normalizeChartHub
 convertIstioProfiles
 createRevisionTagChart
