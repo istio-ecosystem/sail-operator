@@ -419,3 +419,116 @@ func TestValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestMapOperatorResourceToReconcileRequest(t *testing.T) {
+	istioObj := &v1.Istio{
+		Name: "default",
+		Status: v1.IstioStatus{
+			ActiveRevisionName: "default-v1-24-1",
+		},
+	}
+	revNew := &v1.IstioRevision{
+		Name: "default-v1-24-1",
+	}
+	revOld := &v1.IstioRevision{
+		Name: "default-v1-24-0",
+	}
+
+	testCases := []struct {
+		name     string
+		tags     []client.Object
+		objects  []client.Object
+		eventObj client.Object
+		expected []reconcile.Request
+	}{
+		{
+			name: "IstioRevisionTag with stale status and updated targetRef IstioRevision",
+			tags: []client.Object{
+				&v1.IstioRevisionTag{
+					Name: "prod",
+					Spec: v1.IstioRevisionTagSpec{
+						TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "default-v1-24-1"},
+					},
+					Status: v1.IstioRevisionTagStatus{
+						IstioRevision: "default-v1-24-0",
+					},
+				},
+			},
+			eventObj: revNew,
+			expected: []reconcile.Request{{Name: "prod"}},
+		},
+		{
+			name: "IstioRevisionTag with empty status and targetRef Istio on IstioRevision event",
+			tags: []client.Object{
+				&v1.IstioRevisionTag{
+					Name: "prod",
+					Spec: v1.IstioRevisionTagSpec{
+						TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "default"},
+					},
+				},
+			},
+			objects:  []client.Object{istioObj},
+			eventObj: revNew,
+			expected: []reconcile.Request{{Name: "prod"}},
+		},
+		{
+			name: "IstioRevisionTag with empty status and targetRef Istio on Istio event without active revision",
+			tags: []client.Object{
+				&v1.IstioRevisionTag{
+					Name: "prod",
+					Spec: v1.IstioRevisionTagSpec{
+						TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "default"},
+					},
+				},
+			},
+			eventObj: &v1.Istio{Name: "default"},
+			expected: []reconcile.Request{{Name: "prod"}},
+		},
+		{
+			name: "IstioRevisionTag still matches old status IstioRevision",
+			tags: []client.Object{
+				&v1.IstioRevisionTag{
+					Name: "prod",
+					Spec: v1.IstioRevisionTagSpec{
+						TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "default-v1-24-1"},
+					},
+					Status: v1.IstioRevisionTagStatus{
+						IstioRevision: "default-v1-24-0",
+					},
+				},
+			},
+			eventObj: revOld,
+			expected: []reconcile.Request{{Name: "prod"}},
+		},
+		{
+			name: "IstioRevisionTag without matching targetRef or status is not enqueued",
+			tags: []client.Object{
+				&v1.IstioRevisionTag{
+					Name: "prod",
+					Spec: v1.IstioRevisionTagSpec{
+						TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "other"},
+					},
+					Status: v1.IstioRevisionTagStatus{
+						IstioRevision: "other",
+					},
+				},
+			},
+			eventObj: revNew,
+			expected: []reconcile.Request{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := NewWithT(t)
+			cfg := newReconcilerTestConfig(t)
+			objs := append([]client.Object{}, tc.tags...)
+			objs = append(objs, tc.objects...)
+			cl := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(objs...).WithStatusSubresource(&v1.Istio{}, &v1.IstioRevisionTag{}).Build()
+			r := NewReconciler(cfg, cl, scheme.Scheme, nil)
+
+			got := r.mapOperatorResourceToReconcileRequest(context.TODO(), tc.eventObj)
+			g.Expect(got).To(Equal(tc.expected))
+		})
+	}
+}
