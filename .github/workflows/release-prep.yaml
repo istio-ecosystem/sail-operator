@@ -2,7 +2,7 @@ name: Release preparation
 
 # Manually triggered by the Release Manager on a release-X.Y branch after the
 # new Istio patch version(s) landed in pkg/istioversion/versions.yaml (either
-# via the update-deps automator or the /add-istio-version command).
+# via the update-deps automator or manually, see RELEASE-PROCESS.md).
 #
 # hack/release-prep.sh does the actual work (it can also be run locally) and
 # creates up to three commits:

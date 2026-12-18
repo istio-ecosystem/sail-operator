@@ -1,5 +1,5 @@
 - [ ] Release preparations
-    - [ ] Add Istio versions: ADD_ISTIO_PR_URL (done automatically via `update-deps` automator on `RELEASE_BRANCH`, or do manually via `/add-istio-version` claude command)
+    - [ ] Add Istio versions: ADD_ISTIO_PR_URL (done automatically via `update-deps` automator on `RELEASE_BRANCH`, or manually as described in [RELEASE-PROCESS.md](REPO_URL/blob/main/RELEASE-PROCESS.md))
     - [ ] Run the [Release preparation](REPO_URL/actions/workflows/release-prep.yaml) workflow on `RELEASE_BRANCH` (creates 1 PR with 3 commits: VERSION/PREVIOUS_VERSION bump, pin Istio Go deps + `make gen`, changelog via `hack/update-changelog.sh`). Review and merge.
 - [ ] Run the [Release workflow](REPO_URL/actions/workflows/release.yaml) GH action
     - Use `RELEASE_BRANCH` and set the Draft release checkbox so it's possible to edit the draft release before publishing.
