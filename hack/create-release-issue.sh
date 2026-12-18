@@ -16,7 +16,7 @@
 
 # Create (or dry-run) a "Release Sail Operator <VERSION>" checklist issue.
 #
-# Used by .github/workflows/create-release-issue.yaml and /add-istio-version.
+# Used by .github/workflows/create-release-issue.yaml.
 #
 # Usage:
 #   hack/create-release-issue.sh --pr-url URL [--pr-title TITLE] [--version X.Y.Z] [--dry-run]
