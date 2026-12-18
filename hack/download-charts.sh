@@ -49,7 +49,8 @@ function downloadRequired() {
       if [ ! -f "${etag_file}" ]; then
         return 0
       fi
-      current=$(curl -I "$url" 2>/dev/null | awk -F': ' '/^etag:/ {print $2}' | tr -d "\"")
+      # -L is needed because blob.istio.io redirects to the actual storage
+      current=$(curl -IL "$url" 2>/dev/null | awk -F': ' '/^etag:/ {print $2}' | tr -d "\"")
       if [ "$current" != "$(cat "${etag_file}")" ]; then
         return 0
       fi
@@ -178,14 +179,18 @@ EOF
   fi
 }
 
-# The charts use docker.io as the default registry, but this leads to issues
-# because of Docker Hub's rate limiting. This function modifies the hub field
-# in all charts to use registry.istio.io/release instead of docker.io/istio.
-# registry.istio.io also contains the official images for Istio and they are an exact match.
-function replaceDockerHubWithRegistryIstioIo() {
-  echo "replacing docker.io/istio with registry.istio.io/release in all charts"
+# The charts use docker.io/istio as the default registry, but Red Hat policy
+# doesn't allow us to pull images from Docker Hub. registry.istio.io/release used to
+# host the same official images, but it was shut down on 2026-12-16 (istio/istio#61467).
+# The operand images are therefore mirrored to MIRROR_HUB and this function pins the hub
+# in all charts to it, regardless of what the chart shipped.
+MIRROR_HUB=${MIRROR_HUB:-quay.io/sail-dev}
+function normalizeChartHub() {
+  echo "setting hub to ${MIRROR_HUB} in all charts"
 
-  find "${CHARTS_DIR}" -name values.yaml -exec sed -i 's/hub: docker.io\/istio/hub: registry.istio.io\/release/g' {} \;
+  find "${CHARTS_DIR}" -name values.yaml -exec sed -i \
+    -e "s|hub: docker.io/istio|hub: ${MIRROR_HUB}|g" \
+    -e "s|hub: registry.istio.io/release|hub: ${MIRROR_HUB}|g" {} \;
 }
 
 function convertIstioProfiles() {
@@ -236,6 +241,6 @@ if ! downloadRequired && [ "${FORCE_DOWNLOADS}" != "true" ] ; then
 fi
 downloadIstioManifests
 patchIstioCharts
-replaceDockerHubWithRegistryIstioIo
+normalizeChartHub
 convertIstioProfiles
 createRevisionTagChart
