@@ -582,16 +582,9 @@ update-istio: ## Update the Istio commit hash in the 'latest' entry in versions.
 update-istio-samples: ## Update the Istio samples files located in the samples folder to match the latest Istio upstream version of the charts.
 	@hack/update-istio-samples.sh
 
-# Istio minor releases component images are only published to Docker Hub. We mirror these
-# to quay.io/sail-dev. This is the single source of
-# truth: hack/istio-hub.sh reads it to decide both which images to mirror and which hub
-# to write into the downloaded charts. Add a minor here when Istio ships a new one.
-# TODO: Remove this once 1.30 drops out of support.
-MIRROR_ISTIO_MINORS ?= 1.31
-
 .PHONY: mirror-istio-images
-mirror-istio-images: crane ## Mirror the Istio operand images that upstream only publishes to Docker Hub into quay.io/sail-dev.
-	@CRANE=$(CRANE) hack/mirror-istio-images.sh $(VERSIONS_YAML_DIR)/$(VERSIONS_YAML_FILE) $(MIRROR_ISTIO_MINORS)
+mirror-istio-images: crane ## Mirror the operand images of all installable Istio versions from Docker Hub into quay.io/sail-dev.
+	@CRANE=$(CRANE) hack/mirror-istio-images.sh $(VERSIONS_YAML_DIR)/$(VERSIONS_YAML_FILE)
 
 .PHONY: update-deps
 update-deps: ## Update all dependencies including tools, Go modules, and operator components.
