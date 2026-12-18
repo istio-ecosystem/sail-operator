@@ -383,6 +383,15 @@ spec:
 				})
 
 				When("namespace is switched to ambient mode", func() {
+					It("deletes the sidecar-mode AuthorizationPolicy", func(ctx SpecContext) {
+						// ztunnel cannot evaluate HTTP attributes. Since Istio 1.31.6, ztunnel treats them as matching
+						// in DENY policies, so this selector-based policy would deny all traffic to httpbin once the
+						// workloads are in ambient mode. It is replaced by a waypoint-targeted policy later.
+						// See https://github.com/istio/ztunnel/pull/2278 and https://github.com/istio/istio/pull/63164
+						Expect(k.WithNamespace(workloadNamespace).Delete("authorizationpolicy", "httpbin-authz")).To(Succeed())
+						Success("Sidecar-mode AuthorizationPolicy deleted")
+					})
+
 					It("removes sidecar injection label and adds ambient label", func(ctx SpecContext) {
 						// Remove istio-injection label and add ambient dataplane mode
 						ns := &corev1.Namespace{}
@@ -529,11 +538,7 @@ spec:
 						Success("Waypoint deployment is ready")
 					})
 
-					It("updates AuthorizationPolicy to target waypoint", func(ctx SpecContext) {
-						// Delete the old sidecar-mode AuthorizationPolicy
-						Expect(k.WithNamespace(workloadNamespace).Delete("authorizationpolicy", "httpbin-authz")).To(Succeed())
-
-						// Create new AuthorizationPolicy targeting waypoint
+					It("creates AuthorizationPolicy targeting waypoint", func(ctx SpecContext) {
 						authzPolicyYAML := fmt.Sprintf(`
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -552,7 +557,7 @@ spec:
         paths: ["/deny"]`, workloadNamespace)
 
 						Expect(k.CreateFromString(authzPolicyYAML)).To(Succeed())
-						Success("AuthorizationPolicy updated to target waypoint")
+						Success("AuthorizationPolicy created targeting waypoint")
 					})
 
 					It("verifies waypoint is not yet processing traffic (dormant)", func(ctx SpecContext) {
