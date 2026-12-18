@@ -1,0 +1,8 @@
+apiVersion: v2
+appVersion: 1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840
+description: Helm chart for istio revision tags
+name: revisiontags
+sources:
+- https://github.com/istio-ecosystem/sail-operator
+version: 0.1.0
+
