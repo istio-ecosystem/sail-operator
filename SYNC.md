@@ -44,7 +44,7 @@ flowchart TB
 
 ### 1. Update Dependencies
 
-The primary sync job. It runs against `main` and each active release branch (`release-1.28`, `release-1.29`, `release-1.30`), creating separate PRs for each. PRs are labeled `auto-merge` and are merged automatically by `istio-testing` once CI passes. If a PR fails due to a merge conflict or test failure, manual intervention is required to resolve the issue before it can merge.
+The primary sync job. It runs against `main` and each active release branch, creating separate PRs for each. The branches, and any branch-specific flags, are listed in the workflow's matrix. PRs are labeled `auto-merge` and are merged automatically by `istio-testing` once CI passes. If a PR fails due to a merge conflict or test failure, manual intervention is required to resolve the issue before it can merge.
 
 **Workflow:** [update-deps.yaml](.github/workflows/update-deps.yaml)
 
@@ -56,8 +56,8 @@ The primary sync job. It runs against `main` and each active release branch (`re
 
 | Category | Details |
 | --- | --- |
-| **Istio Go modules** | `istio.io/istio` and `istio.io/client-go` pulled from the upstream branch (`master` for main, release branch for release branches). Skipped on release branches (`TOOLS_ONLY=true`). |
-| **Istio versions** | Runs `make update-istio` (via `hack/update-istio.sh`) to detect new stable Istio releases and pre-release builds, adding them to `pkg/istioversion/versions.yaml`. Skipped on release branches. |
+| **Istio Go modules** | `istio.io/istio` and `istio.io/client-go` pulled from the upstream branch (`master` for main, release branch for release branches). Skipped on release branches with `TOOLS_ONLY=true`. |
+| **Istio versions** | Runs `make update-istio` (via `hack/update-istio.sh`) to detect new Istio releases and pre-release builds, adding them to `pkg/istioversion/versions.yaml`. Skipped on release branches with `TOOLS_ONLY=true`. |
 | **Istio sample manifests** | Downloads latest `helloworld`, `httpbin`, `sleep`, and `tcp-echo` samples from the upstream Istio repo into `tests/e2e/samples/`. These samples are used in e2e testing and by downloading them to the repo ahead of time we avoid having Github as a failure point for the tests. |
 | **Tool versions** | Updates operator-sdk, Helm, controller-tools, controller-runtime, opm, OLM, gitleaks, runme, misspell, and KIND node image to their latest releases. On release branches, updates are pinned to the current minor version (patch-only). |
 | **Gateway API CRDs** | Downloads the latest `experimental-install.yaml` from `kubernetes-sigs/gateway-api`. The Gateway API CRDs are used in e2e testing and by downloading them to the repo ahead of time we avoid having Github as a failure point for the tests. |
@@ -69,14 +69,17 @@ After all updates, the script runs `make gen` to regenerate CRDs, manifests, and
 
 **Branch behavior:**
 
-- **Main**: Full update including Istio modules, new Istio versions, tools, and samples.
-- **Release branches**: Tools-only updates with versions pinned to the current minor (`PIN_MINOR=true`, `TOOLS_ONLY=true`). No new Istio versions are added and Istio Go modules are not updated.
+- **Main**: Full update including Istio modules, new Istio versions, tools, and samples. `VERSION` in `Makefile.core.mk` follows the minor of the Istio `master` dev build.
+- **Release branches**: Tools-only updates with versions pinned to the current minor. No new Istio versions are added and Istio Go modules are not updated.
+
+**New release branches:** When the update-deps PR on `main` adds a new Istio minor `X.Y` to `versions.yaml` (see below), it also adds `release-X.Y` to the workflow's matrix. On its next run the workflow cuts `release-X.Y` from `main`, creates the `cherrypick/release-X.Y` label, and the first update-deps PR on the new branch pins it to its release: `VERSION ?= X.Y.0`, `TAG ?= ${VERSION}`, stable OLM channels, and removes the `master` dev build from `versions.yaml`.
 
 ### 2. Update Istio Versions
 
-Called by the update-deps workflow (not a standalone workflow), this script performs two types of Istio version tracking:
+Called by the update-deps workflow (not a standalone workflow), this script performs three types of Istio version tracking:
 
-- **Stable releases:** Queries the GitHub releases API for `istio/istio`, compares against versions in `versions.yaml`, and adds new patch releases when found. Updates the `vX.Y-latest` alias to point to the newest patch.
+- **New minor:** Once Istio publishes the first (pre-)release of a minor that `versions.yaml` doesn't have yet, it is added at the top together with its `vX.Y-latest` alias and appended to `MIRROR_ISTIO_MINORS`. Only main adds new minors; release branches are cut from main and inherit theirs.
+- **Releases:** Queries the GitHub releases API for `istio/istio`, compares against versions in `versions.yaml`, and adds new releases when found. Updates the `vX.Y-latest` alias to point to the newest one. A pre-release (e.g. `1.32.0-rc.1`) is replaced by the next release of its minor.
 - **Pre-release (dev) builds:** Checks the upstream branch for new commits, waits for build artifacts to appear on GCS (`istio-build/dev/`), and updates the dev version entry with the new commit hash, version string, and chart URLs. Updates the `master` alias accordingly.
 
 ### 3. Update EOL Versions

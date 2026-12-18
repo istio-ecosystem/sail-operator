@@ -20,21 +20,23 @@ SLEEP_TIME=10
 VERSIONS_YAML_DIR=${VERSIONS_YAML_DIR:-"pkg/istioversion"}
 VERSIONS_YAML_FILE=${VERSIONS_YAML_FILE:-"versions.yaml"}
 VERSIONS_YAML_PATH=${VERSIONS_YAML_DIR}/${VERSIONS_YAML_FILE}
+# The Istio branch this branch tracks: "master" on main, "release-X.Y" on release branches
+UPDATE_BRANCH=${UPDATE_BRANCH:-"master"}
 
-# Add a new entry in versions.yaml file.
-# First argument is the new version (e.g. 1.22.5)
-# Second argument is the old version (e.g. 1.22.4)
-#
-# The new entry will be placed immediately before the old one
-function add_stable_version() {
-    echo "Adding new stable version: ${1}"
+SED_CMD="sed"
+if [[ "$(uname)" == "Darwin" ]]; then
+  SED_CMD="gsed"
+fi
+
+# Print the versions.yaml entry for the given Istio release (e.g. 1.22.5)
+function version_entry() {
     # we want to add the istiod-remote chart only for 1.23
     istiod_remote_line=""
     if [[ ${1} == 1.23.* ]]
     then
       istiod_remote_line="\"https://blob.istio.io/istio-release/charts/istiod-remote-${1}.tgz\","
     fi
-    template=$(cat <<-END
+    cat <<-END
 {
   "name": "v${1}",
   "version": "${1}",
@@ -50,7 +52,16 @@ function add_stable_version() {
     ]
 }
 END
-    )
+}
+
+# Add a new entry in versions.yaml file.
+# First argument is the new version (e.g. 1.22.5)
+# Second argument is the old version (e.g. 1.22.4)
+#
+# The new entry will be placed immediately before the old one
+function add_stable_version() {
+    echo "Adding new stable version: ${1}"
+    template=$(version_entry "${1}")
 
     # Insert the new key above the old one (https://stackoverflow.com/questions/74368503/is-it-possible-to-insert-an-element-into-a-middle-of-array-in-yaml-using-yq)
     # shellcheck disable=SC2016
@@ -145,18 +156,52 @@ function get_all_releases() {
     done
 }
 
+# Print the latest release (including pre-releases) for the given major.minor (e.g. 1.32).
+# GitHub lists releases newest first, so a stable release supersedes the pre-releases before it.
+function latest_release() {
+    grep -m1 -E "^${1//./\\.}\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$" <<< "${all_releases}" || true
+}
+
+# Add the newest Istio minor at the top of versions.yaml as soon as its first (pre-)release is
+# published. Only main adds minors; release branches are cut from main and inherit theirs.
+function add_new_minor() {
+    local minor version
+    if [[ "${UPDATE_BRANCH}" == release-* ]]; then
+        return
+    fi
+    minor=$(grep -oE '^[0-9]+\.[0-9]+' <<< "${all_releases}" | sort -V | tail -n 1)
+    if yq -e ".versions[] | select(.name == \"v${minor}-latest\")" "${VERSIONS_YAML_PATH}" >/dev/null 2>&1; then
+        return
+    fi
+    version=$(latest_release "${minor}")
+    if [[ -z "${version}" ]]; then
+        return
+    fi
+
+    echo "Adding new minor version: ${version}"
+    yq -i '.versions = [{"name": "v'"${minor}"'-latest", "ref": "v'"${version}"'"}, '"$(version_entry "${version}")"'] + .versions' "${VERSIONS_YAML_PATH}"
+    "${SED_CMD}" -i -E "s|^(MIRROR_ISTIO_MINORS \?= .*)|\1 ${minor}|" Makefile.core.mk
+    new_versions+=("${version}")
+}
+
 function update_stable() {
     all_releases=$(get_all_releases)
-    supported_versions=$(yq '.versions[] | select(.name != "*.*-*.*") | .name' "${VERSIONS_YAML_PATH}" | list_only_latest)
     new_versions=()
+    add_new_minor
+    # dev builds (entries with a branch) are handled by update_prerelease
+    supported_versions=$(yq '.versions[] | select(.branch == null) | .name' "${VERSIONS_YAML_PATH}" | list_only_latest)
     # For each supported version, look for a greater version in the all_releases list
     for version in ${supported_versions}; do
         version="${version:1}" # remove 'v' prefix, e.g. v1.21.0 => 1.21.0
         IFS="." read -r -a version_array <<< "${version}" # split version into an array for major, minor and patch
-        latest_release=$(echo "${all_releases}" | grep "${version_array[0]}.${version_array[1]}." | head -1) # get the latest release for "major.minor"
-        if [[ "${version}" != "${latest_release}" ]]; then
+        latest_release=$(latest_release "${version_array[0]}.${version_array[1]}")
+        if [[ -n "${latest_release}" && "${version}" != "${latest_release}" ]]; then
             add_stable_version "${latest_release}" "${version}"
             update_alias "v${version_array[0]}.${version_array[1]}-latest" "v${latest_release}"
+            # pre-releases are only kept until the next release of their minor
+            if [[ "${version}" == *-* ]]; then
+                yq -i 'del(.versions[] | select(.name == "v'"${version}"'"))' "${VERSIONS_YAML_PATH}"
+            fi
             new_versions+=("${latest_release}")
         fi
     done
