@@ -1,0 +1,14 @@
+category: added
+title: Add OLM E2E workflow that tests the operator bundle, catalog and upgrade path before publishing
+description: |
+  A new olm-e2e-sail workflow builds the operator bundle and a test catalog
+  (FBC) with the same channels, replaces edge and skipRange that are published
+  to community-operators-prod, installs the operator from that catalog via
+  OLM (CatalogSource + Subscription) on a CRC OpenShift cluster, and runs the
+  e2e suite against the OLM-deployed operator. It also verifies the upgrade
+  path: the previous released version is installed first and upgraded to the
+  new one through the catalog's replaces edge, and PREVIOUS_VERSION is checked
+  against the published community catalog during catalog generation. The
+  Release Manager runs the workflow from the release checklist after the
+  release preparation PR is merged, before the release workflow publishes the
+  bundle to OperatorHub.
