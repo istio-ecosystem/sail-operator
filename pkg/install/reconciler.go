@@ -160,6 +160,7 @@ func (l *Library) newInstaller(namespace string) *installer {
 		ResourceFS:        l.resourceFS,
 		ChartManager:      l.chartManager,
 		OperatorNamespace: namespace,
+		OperatorConfig:    l.operatorConfig,
 	}
 	return &installer{
 		istiodReconciler: sharedreconcile.NewIstiodReconciler(cfg, l.cl),
@@ -224,6 +225,7 @@ func (inst *installer) reconcile(ctx context.Context, opts Options) Status {
 		inst.cfg.ResourceFS,
 		revisionName,
 		tlsCfg,
+		inst.cfg.OperatorConfig,
 	)
 	if err != nil {
 		status.Error = fmt.Errorf("failed to compute values: %w", err)

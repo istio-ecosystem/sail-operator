@@ -68,7 +68,7 @@ spec:
 		},
 	}
 
-	result, err := ComputeValues(values, namespace, version, config.PlatformOpenShift, "default", "my-profile", os.DirFS(resourceDir), revisionName, nil)
+	result, err := ComputeValues(values, namespace, version, config.PlatformOpenShift, "default", "my-profile", os.DirFS(resourceDir), revisionName, nil, config.OperatorConfig{})
 	if err != nil {
 		t.Errorf("Expected no error, but got an error: %v", err)
 	}
@@ -111,7 +111,7 @@ spec:`), 0o644))
 	istiovalues.EnableFIPS(t)
 	values := &v1.Values{}
 	result, err := ComputeValues(values, namespace, version, config.PlatformOpenShift, "default", "",
-		os.DirFS(resourceDir), revisionName, nil)
+		os.DirFS(resourceDir), revisionName, nil, config.OperatorConfig{})
 	if err != nil {
 		t.Errorf("Expected no error, but got an error: %v", err)
 	}
@@ -130,6 +130,38 @@ spec:`), 0o644))
 
 	if !reflect.DeepEqual(result, expected) {
 		t.Errorf("Result does not match the expected Values.\nExpected: %v\nActual: %v", expected, result)
+	}
+}
+
+func TestComputeValues_ImageDigestsFromOperatorConfig(t *testing.T) {
+	const (
+		namespace    = "istio-system"
+		version      = "v1.29.0"
+		revisionName = "my-revision"
+	)
+	resourceDir := t.TempDir()
+	profilesDir := path.Join(resourceDir, version, "profiles")
+	Must(t, os.MkdirAll(profilesDir, 0o755))
+	Must(t, os.WriteFile(path.Join(profilesDir, "default.yaml"), []byte(`
+apiVersion: sailoperator.io/v1
+kind: IstioRevision
+spec:`), 0o644))
+
+	values := &v1.Values{}
+	cfg := config.OperatorConfig{
+		ImageDigests: map[string]config.IstioImageConfig{
+			"v1.29.0": {
+				IstiodImage: "custom-pilot-image:1.29.0",
+			},
+		},
+	}
+	result, err := ComputeValues(values, namespace, version, config.PlatformKubernetes, "default", "",
+		os.DirFS(resourceDir), revisionName, nil, cfg)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Pilot == nil || result.Pilot.Image == nil || *result.Pilot.Image != "custom-pilot-image:1.29.0" {
+		t.Errorf("expected pilot image to be custom-pilot-image:1.29.0, got %v", result.Pilot)
 	}
 } // when checking a temp test file content.
 

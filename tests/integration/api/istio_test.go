@@ -728,7 +728,8 @@ var _ = Describe("Istio resource", Ordered, func() {
 				values, err := revision.ComputeValues(
 					istio.Spec.Values, istio.Spec.Namespace, resolvedVersion,
 					istioReconciler.Config.Platform, istioReconciler.Config.DefaultProfile, istio.Spec.Profile,
-					istioReconciler.Config.ResourceFS, oldRevisionKey.Name, istioReconciler.Config.TLSConfig)
+					istioReconciler.Config.ResourceFS, oldRevisionKey.Name, istioReconciler.Config.TLSConfig,
+					istioReconciler.Config.OperatorConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(revision.CreateOrUpdate(ctx, k8sClient, istioReconciler.Scheme,
 					oldRevisionKey.Name, resolvedVersion, istio.Spec.Namespace, values,

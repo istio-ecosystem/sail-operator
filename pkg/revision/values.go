@@ -38,9 +38,10 @@ func ComputeValues(
 	platform config.Platform,
 	defaultProfile, userProfile string, resourceFS fs.FS,
 	activeRevisionName string, tlsConfig *config.TLSConfig,
+	operatorConfig config.OperatorConfig,
 ) (*v1.Values, error) {
 	// apply image digests from configuration, if not already set by user
-	userValues = istiovalues.ApplyDigests(version, userValues, config.Config)
+	userValues = istiovalues.ApplyDigests(version, userValues, operatorConfig)
 
 	// apply vendor-specific default values
 	userValues, err := istiovalues.ApplyIstioVendorDefaults(version, userValues)

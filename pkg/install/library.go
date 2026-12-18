@@ -63,6 +63,14 @@ type libraryOptions struct {
 	burst                  int
 	crdOwnershipLabelKey   string
 	crdOwnershipLabelValue string
+	operatorConfig         config.OperatorConfig
+}
+
+// WithOperatorConfig sets the operator configuration for the library.
+func WithOperatorConfig(cfg config.OperatorConfig) LibraryOption {
+	return func(o *libraryOptions) {
+		o.operatorConfig = cfg
+	}
 }
 
 // WithQPS sets the maximum sustained queries-per-second to the API server.
@@ -168,6 +176,7 @@ type Library struct {
 	cl                     client.Client
 	chartManager           helm.ChartReconciler
 	platform               config.Platform
+	operatorConfig         config.OperatorConfig
 	crdOwnershipLabelKey   string
 	crdOwnershipLabelValue string
 
@@ -210,6 +219,7 @@ func New(kubeConfig *rest.Config, resourceFS, crdFS fs.FS, opts ...LibraryOption
 		burst:                  defaultBurst,
 		crdOwnershipLabelKey:   defaultCRDOwnershipLabelKey,
 		crdOwnershipLabelValue: defaultCRDOwnershipLabelValue,
+		operatorConfig:         config.Config,
 	}
 	for _, fn := range opts {
 		fn(&o)
@@ -244,6 +254,7 @@ func New(kubeConfig *rest.Config, resourceFS, crdFS fs.FS, opts ...LibraryOption
 		cl:                     cl,
 		chartManager:           chartManager,
 		platform:               platform,
+		operatorConfig:         o.operatorConfig,
 		crdOwnershipLabelKey:   o.crdOwnershipLabelKey,
 		crdOwnershipLabelValue: o.crdOwnershipLabelValue,
 		triggerCh:              make(chan event.GenericEvent, 1),
