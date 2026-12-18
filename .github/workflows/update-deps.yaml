@@ -1,7 +1,7 @@
 name: Update-deps workflow
 
 on:
-  schedule: 
+  schedule:
     - cron: "0 5 * * *" # everyday at 5AM UTC
 
 run-name: update-deps
@@ -64,43 +64,4 @@ jobs:
           --modifier=update_deps \
           --token-env \
           --cmd='BUILD_WITH_CONTAINER=0 UPDATE_BRANCH=release-1.31 PIN_MINOR=true MIRROR_IMAGES=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.30
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.30 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.30' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.30 PIN_MINOR=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.29
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.29 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.29' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.29 PIN_MINOR=true TOOLS_ONLY=true ./tools/update_deps.sh' \
-          --signoff
-    - name: Run Automator release-1.28
-      run: |
-        ./tools/automator/automator.sh \
-          --org=$AUTOMATOR_ORG \
-          --repo=sail-operator \
-          --branch=release-1.28 \
-          '--title=Automator: Update dependencies in $AUTOMATOR_ORG/$AUTOMATOR_REPO@release-1.28' \
-          --labels=auto-merge \
-          --email=openshiftservicemeshbot@gmail.com \
-          --modifier=update_deps \
-          --token-env \
-          --cmd='BUILD_WITH_CONTAINER=0 BUILD_TOOLS_REGISTRY=gcr.io BUILD_TOOLS_PROJECT=istio-testing UPDATE_BRANCH=release-1.28 PIN_MINOR=true TOOLS_ONLY=true ./tools/update_deps.sh' \
           --signoff
