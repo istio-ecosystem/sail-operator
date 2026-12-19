@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 The changelog for the next version is compiled from the YAML files in the
 `changelog/` directory at release time, and the files are deleted afterwards.
 
+## v1.31.5 - 2026-12-18
+
+### Added
+- Add support for Istio 1.31.6 and 1.30.10
+
+### Fixed
+- Pull Istio 1.29 and 1.30 images from quay.io/sail-dev ([#61467](https://github.com/istio/istio/issues/61467))
+  registry.istio.io/release, which hosted the Istio 1.29.x and 1.30.x images,
+  was permanently shut down on 2026-12-16, so those versions could no longer be
+  installed. Their images are now mirrored from Docker Hub to quay.io/sail-dev,
+  as was already done for 1.31, and the default image references point there.
+
 ## v1.31.4 - 2026-12-03
 
 ### Added
