@@ -69,5 +69,8 @@ oc create namespace "${NAMESPACE}" || true
 
 # Run the test
 OPERATOR_SDK="${OPERATOR_SDK:-operator-sdk}"
-echo "Running scorecard tests in namespace: ${NAMESPACE}"
-${OPERATOR_SDK} scorecard --kubeconfig="${KUBECONFIG}" --namespace="${NAMESPACE}" bundle
+# The operator-sdk default wait time (30s) is too short for freshly provisioned clusters, where
+# pulling the scorecard images for all parallel test pods can exceed it.
+SCORECARD_WAIT_TIME="${SCORECARD_WAIT_TIME:-180s}"
+echo "Running scorecard tests in namespace: ${NAMESPACE} (wait time: ${SCORECARD_WAIT_TIME})"
+${OPERATOR_SDK} scorecard --kubeconfig="${KUBECONFIG}" --namespace="${NAMESPACE}" --wait-time="${SCORECARD_WAIT_TIME}" bundle
