@@ -581,7 +581,7 @@ update-istio-samples: ## Update the Istio samples files located in the samples f
 # registry.istio.io/release, which hosted releases up to 1.30, was shut down on 2026-12-16.
 # This is the single source of truth: hack/istio-hub.sh reads it to decide both which
 # images to mirror and which hub to write into the downloaded charts.
-MIRROR_ISTIO_MINORS ?= 1.29 1.30 1.31
+MIRROR_ISTIO_MINORS ?= 1.28 1.29 1.30 1.31
 
 .PHONY: mirror-istio-images
 mirror-istio-images: crane ## Mirror the Istio operand images that upstream only publishes to Docker Hub into quay.io/sail-dev.
