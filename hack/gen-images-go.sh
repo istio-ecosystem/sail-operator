@@ -52,8 +52,9 @@ package install
 
 import "github.com/istio-ecosystem/sail-operator/pkg/config"
 
-func init() {
-	config.Config.ImageDigests = map[string]config.IstioImageConfig{
+// DefaultImageDigests returns the default image digests for each supported Istio version.
+func DefaultImageDigests() map[string]config.IstioImageConfig {
+	return map[string]config.IstioImageConfig{
 GOHEADER
 
 for ver in "${VERSION_ORDER[@]}"; do
@@ -69,6 +70,21 @@ GOENTRY
 done
 
 cat >> "${OUT}" << 'GOFOOTER'
+	}
+}
+
+// InitDefaultImageDigests initializes config.Config.ImageDigests with default image digests.
+// Any image digests already configured are preserved.
+func InitDefaultImageDigests() {
+	defaultDigests := DefaultImageDigests()
+	if config.Config.ImageDigests == nil {
+		config.Config.ImageDigests = defaultDigests
+		return
+	}
+	for k, v := range defaultDigests {
+		if _, ok := config.Config.ImageDigests[k]; !ok {
+			config.Config.ImageDigests[k] = v
+		}
 	}
 }
 GOFOOTER

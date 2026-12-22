@@ -320,6 +320,45 @@ func TestInstallDashboardsEnvtest(t *testing.T) {
 	g.Expect(list.Items).To(HaveLen(want))
 }
 
+func TestInstallDashboardsResolvesCRDCreatedAfterDiscoveryWarmup(t *testing.T) {
+	g := NewWithT(t)
+	ctx := context.Background()
+
+	testEnv, cl, cfg := test.SetupEnv(os.Stdout, false)
+	defer func() {
+		g.Expect(testEnv.Stop()).To(Succeed())
+	}()
+
+	ns := "sail-operator-" + rand.String(8)
+	g.Expect(cl.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})).To(Succeed())
+
+	installer := &Installer{
+		ChartManager: helm.NewChartManager(cfg, ""),
+		Namespace:    ns,
+	}
+
+	// Warm the REST mapper while the PersesDashboard CRD is still absent. This
+	// mirrors the operator populating discovery (via other chart installs) at
+	// startup on a cluster where the CRD has not been created yet. The install
+	// necessarily fails because the kind does not exist yet.
+	g.Expect(installer.installDashboards(ctx)).NotTo(Succeed())
+
+	// The CRD now appears at runtime, as COO would create it.
+	g.Expect(ensurePersesDashboardCRD(ctx, cfg)).To(Succeed())
+
+	want := countDashboardYAMLs(t, os.DirFS(path.Join(project.RootDir, "pkg", "perses", "resources")))
+
+	// A self-healing REST mapper resolves the now-present kind without a restart.
+	g.Expect(installer.installDashboards(ctx)).To(Succeed())
+
+	dc, err := dynamic.NewForConfig(cfg)
+	g.Expect(err).NotTo(HaveOccurred())
+
+	list, err := dc.Resource(PersesDashboardGVR).Namespace(ns).List(ctx, metav1.ListOptions{})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(list.Items).To(HaveLen(want))
+}
+
 func ensurePersesDashboardCRD(ctx context.Context, cfg *rest.Config) error {
 	crd := testutil.DashboardCRD()
 

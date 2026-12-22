@@ -690,7 +690,7 @@ _Appears in:_
 | `kind` _string_ | Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  |  |
 | `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  |  |
 | `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
-| `spec` _[IstioSpec](#istiospec)_ |  | \{ namespace:istio-system updateStrategy:map[type:InPlace] version:v1.31.4 \} |  |
+| `spec` _[IstioSpec](#istiospec)_ |  | \{ namespace:istio-system updateStrategy:map[type:InPlace] version:v1.31.6 \} |  |
 | `status` _[IstioStatus](#istiostatus)_ |  |  |  |
 
 
@@ -712,7 +712,7 @@ _Appears in:_
 | `kind` _string_ | Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  |  |
 | `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  |  |
 | `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
-| `spec` _[IstioCNISpec](#istiocnispec)_ |  | \{ namespace:istio-cni version:v1.31.4 \} |  |
+| `spec` _[IstioCNISpec](#istiocnispec)_ |  | \{ namespace:istio-cni version:v1.31.6 \} |  |
 | `status` _[IstioCNIStatus](#istiocnistatus)_ |  |  |  |
 
 
@@ -753,7 +753,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, master, v1.33.0-alpha.c8acd7ea. | v1.31.4 | Enum: [v1.31-latest v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 v1.23-latest v1.23.6 v1.23.5 v1.23.4 v1.23.3 v1.23.2 v1.22-latest v1.22.8 v1.22.7 v1.22.6 v1.22.5 v1.21.6 master v1.33.0-alpha.c8acd7ea]   |
+| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.b3a7df8f. | v1.31.6 | Enum: [v1.31-latest v1.31.6 v1.31.5 v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.10 v1.30.9 v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 v1.23-latest v1.23.6 v1.23.5 v1.23.4 v1.23.3 v1.23.2 v1.22-latest v1.22.8 v1.22.7 v1.22.6 v1.22.5 v1.21.6 master v1.33.0-alpha.b3a7df8f]   |
 | `profile` _string_ | The built-in installation configuration profile to use. The 'default' profile is always applied. On OpenShift, the 'openshift' profile is also applied on top of 'default'. Must be one of: ambient, default, demo, empty, openshift, openshift-ambient, preview, remote, stable. |  | Enum: [ambient default demo empty external openshift openshift-ambient preview remote stable]   |
 | `namespace` _string_ | Namespace to which the Istio CNI component should be installed. Note that this field is immutable. | istio-cni |  |
 | `values` _[CNIValues](#cnivalues)_ | Defines the values to be passed to the Helm charts when installing Istio CNI. |  |  |
@@ -863,7 +863,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, v1.33.0-alpha.c8acd7ea. |  | Enum: [v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 v1.23.6 v1.23.5 v1.23.4 v1.23.3 v1.23.2 v1.22.8 v1.22.7 v1.22.6 v1.22.5 v1.21.6 v1.33.0-alpha.c8acd7ea]   |
+| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.33.0-alpha.b3a7df8f. |  | Enum: [v1.31.6 v1.31.5 v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30.10 v1.30.9 v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 v1.23.6 v1.23.5 v1.23.4 v1.23.3 v1.23.2 v1.22.8 v1.22.7 v1.22.6 v1.22.5 v1.21.6 v1.33.0-alpha.b3a7df8f]   |
 | `namespace` _string_ | Namespace to which the Istio components should be installed. |  |  |
 | `values` _[Values](#values)_ | Defines the values to be passed to the Helm charts when installing Istio. |  |  |
 
@@ -981,7 +981,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, master, v1.33.0-alpha.c8acd7ea. | v1.31.4 | Enum: [v1.31-latest v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 v1.23-latest v1.23.6 v1.23.5 v1.23.4 v1.23.3 v1.23.2 v1.22-latest v1.22.8 v1.22.7 v1.22.6 v1.22.5 v1.21.6 master v1.33.0-alpha.c8acd7ea]   |
+| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.b3a7df8f. | v1.31.6 | Enum: [v1.31-latest v1.31.6 v1.31.5 v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.10 v1.30.9 v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 v1.23-latest v1.23.6 v1.23.5 v1.23.4 v1.23.3 v1.23.2 v1.22-latest v1.22.8 v1.22.7 v1.22.6 v1.22.5 v1.21.6 master v1.33.0-alpha.b3a7df8f]   |
 | `updateStrategy` _[IstioUpdateStrategy](#istioupdatestrategy)_ | Defines the update strategy to use when the version in the Istio CR is updated. | \{ type:InPlace \} |  |
 | `profile` _string_ | The built-in installation configuration profile to use. The 'default' profile is always applied. On OpenShift, the 'openshift' profile is also applied on top of 'default'. Must be one of: ambient, default, demo, empty, openshift, openshift-ambient, preview, remote, stable. |  | Enum: [ambient default demo empty external openshift openshift-ambient preview remote stable]   |
 | `namespace` _string_ | Namespace to which the Istio components should be installed. Note that this field is immutable. | istio-system |  |
@@ -1240,10 +1240,11 @@ _Appears in:_
 | `pathNormalization` _[MeshConfigProxyPathNormalization](#meshconfigproxypathnormalization)_ | ProxyPathNormalization configures how URL paths in incoming and outgoing HTTP requests are normalized by the sidecars and gateways. The normalized paths will be used in all aspects through the requests' lifetime on the sidecars and gateways, which includes routing decisions in outbound direction (client proxy), authorization policy match and enforcement in inbound direction (server proxy), and the URL path proxied to the upstream service. If not set, the NormalizationType.DEFAULT configuration will be used. |  |  |
 | `defaultHttpRetryPolicy` _[HTTPRetry](#httpretry)_ | Configure the default HTTP retry policy. The default number of retry attempts is set at 2 for these errors:   "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes". Setting the number of attempts to 0 disables retry policy globally. This setting can be overridden on a per-host basis using the Virtual Service API. All settings in the retry policy except `perTryTimeout` can currently be configured globally via this field. |  |  |
 | `defaultInboundHttpRetryPolicy` _[HTTPRetry](#httpretry)_ | Configure the default retry policy for inbound routes on sidecars.  By default, a sidecar retries requests that were reset before they reached the application, using Envoy's `reset-before-request` condition with 2 attempts. Because such a request never reached the application, retrying it is safe even for non-idempotent methods. This shields clients from races where the application closes an idle connection while a request is in flight.  Setting the number of attempts to 0 disables the inbound retry policy mesh-wide, for example `defaultInboundHttpRetryPolicy: \{\}`.  Only `attempts`, `retryOn` and `backoff` apply here. `perTryTimeout`, `retryRemoteLocalities` and `retryIgnorePreviousHosts` are ignored, since an inbound route always targets the single local application cluster.  The inbound retry policy is never applied to ports declared as gRPC, where `reset-before-request` does not work well for streaming services.  Note this is distinct from `defaultHttpRetryPolicy`, which applies to outbound traffic to other services. Configuring one does not affect the other. |  |  |
-| `meshMTLS` _[MeshConfigTLSConfig](#meshconfigtlsconfig)_ | The below configuration parameters can be used to specify TLSConfig for mesh traffic. For example, a user could enable min TLS version for ISTIO_MUTUAL traffic and specify a curve for non ISTIO_MUTUAL traffic like below: ```yaml meshConfig:   meshMTLS:     minProtocolVersion: TLSV1_3   tlsDefaults:     Note: applicable only for non ISTIO_MUTUAL scenarios     ecdhCurves:       - P-256       - P-512 ``` Configuration of mTLS for traffic between workloads with ISTIO_MUTUAL TLS traffic.  Note: Mesh mTLS does not respect ECDH curves. |  |  |
+| `meshMTLS` _[MeshConfigTLSConfig](#meshconfigtlsconfig)_ | The below configuration parameters can be used to specify TLSConfig for mesh traffic. For example, a user could enable min TLS version for ISTIO_MUTUAL traffic and specify a curve for non ISTIO_MUTUAL traffic like below: ```yaml meshConfig:   meshMTLS:     minProtocolVersion: TLSV1_3   tlsDefaults:     Note: applicable only for non ISTIO_MUTUAL scenarios     ecdhCurves:       - P-256       - P-512 ``` Configuration of mTLS for traffic between workloads with ISTIO_MUTUAL TLS traffic.  Note: Mesh mTLS does not respect ECDH curves or signature algorithms. |  |  |
 | `tlsDefaults` _[MeshConfigTLSConfig](#meshconfigtlsconfig)_ | Configuration of TLS for all traffic except for ISTIO_MUTUAL mode. For ISTIO_MUTUAL TLS settings, use meshMTLS configuration. |  |  |
 | `defaultTrafficPolicy` _[MeshConfigDefaultTrafficPolicy](#meshconfigdefaulttrafficpolicy)_ | The default traffic policy applied to outbound clusters in the mesh, providing a baseline that DestinationRules inherit and override per block. Without this, a DestinationRule that sets `connectionPool` or `outlierDetection` has no mesh-level baseline, and unset blocks fall back to Istio's built-in defaults. |  |  |
 | `serviceEntryVisibility` _[ServiceEntryVisibility](#serviceentryvisibility)_ | ServiceEntryVisibility lets a mesh administrator control the visibility of ServiceEntry resources mesh-wide, without relying on external admission validation. When unset, ServiceEntry behaves as it does today (public visibility, cluster-wide; ambient ignores `exportTo`). |  |  |
+| `certSignerNamespaceMap` _object (keys:string, values:string)_ | Maps workload namespace to the Kubernetes CSR signer suffix authorized for that namespace when Istiod acts as a registration authority (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value. If the map is non-empty, a CreateCertificate request for a non-default signer (i.e. `ISTIO_META_CERT_SIGNER` is set) is rejected with `PermissionDenied` unless the namespace of every identity in the CSR is present in the map and mapped to the requested signer. Requests that do not set a signer use the default signer and are always allowed, so namespaces that are not present in the map are restricted to the default signer. A mapped namespace may still use the default signer: the map restricts which non-default signer a namespace may request, it does not lock a namespace to its mapped signer. The default signer remains available to all namespaces. Only the namespace of the SPIFFE identity is matched; the trust domain is ignored, so the same entry applies to that namespace in every trust domain. If the map is empty, no signer authorization is enforced (default, backward-compatible behavior). |  |  |
 
 
 #### MeshConfigAccessLogEncoding
@@ -2129,6 +2130,7 @@ _Appears in:_
 | `minProtocolVersion` _[MeshConfigTLSConfigTLSProtocol](#meshconfigtlsconfigtlsprotocol)_ | Optional: the minimum TLS protocol version. The default minimum TLS version will be TLS 1.2. As servers may not be Envoy and be set to TLS 1.2 (e.g., workloads using mTLS without sidecars), the minimum TLS version for clients may also be TLS 1.2. In the current Istio implementation, the maximum TLS protocol version is TLS 1.3. |  | Enum: [TLS_AUTO TLSV1_2 TLSV1_3]   |
 | `ecdhCurves` _string array_ | Optional: If specified, the TLS connection will only support the specified ECDH curves for the DH key exchange. If not specified, the default curves enforced by Envoy will be used. For details about the default curves, refer to [Ecdh Curves](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto). |  |  |
 | `cipherSuites` _string array_ | Optional: If specified, the TLS connection will only support the specified cipher list when negotiating TLS 1.0-1.2. If not specified, the following cipher suites will be used: ``` ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-AES128-GCM-SHA256 AES256-GCM-SHA384 AES128-GCM-SHA256 ``` |  |  |
+| `signatureAlgorithms` _string array_ | Optional: If specified, the TLS connection will only support the specified signature algorithms, in order of preference. This list replaces the default list, so it must contain every algorithm needed. If not specified, the default signature algorithms enforced by Envoy will be used. For the default and supported values, refer to [Signature Algorithms](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto#envoy-v3-api-field-extensions-transport-sockets-tls-v3-tlsparameters-signature-algorithms). |  |  |
 
 
 #### MeshConfigTLSConfigTLSProtocol
@@ -2437,10 +2439,14 @@ _Appears in:_
 | `envVarFrom` _[EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#envvar-v1-core) array_ | Configuration for the istio-discovery chart |  |  |
 | `crlConfigMapName` _string_ | Select a custom name for istiod's plugged-in CA CRL ConfigMap. |  |  |
 | `initContainers` _[Container](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#container-v1-core) array_ | Init containers for the istiod pod. |  |  |
-| `pdb` _[PodDisruptionBudgetSpec](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#poddisruptionbudgetspec-v1-policy)_ | Pod disruption budget for istiod. See https://kubernetes.io/docs/concepts/workloads/pods/disruptions/ |  |  |
+| `pdb` _[PodDisruptionBudgetConfig](#poddisruptionbudgetconfig)_ | Pod disruption budget for istiod. See https://kubernetes.io/docs/concepts/workloads/pods/disruptions/ |  |  |
 | `deploymentAnnotations` _object (keys:string, values:string)_ | Annotations for the istiod deployment. |  |  |
 | `sidecarInjectorWebhookAnnotations` _object (keys:string, values:string)_ | Annotations for the sidecar injector webhook. |  |  |
 | `trustedZtunnelName` _string_ | The name of the ztunnel that istiod should trust for mTLS. |  |  |
+| `minReadySeconds` _integer_ | Minimum number of seconds a newly created Pilot pod must be ready, without any of its containers crashing, for it to be considered available (see `minReadySeconds` here: https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/#DeploymentSpec). Defaults to 0 (the pod is considered available as soon as it is ready). |  |  |
+| `trafficDistribution` _string_ | Traffic distribution preference for the istiod service. See https://kubernetes.io/docs/reference/networking/virtual-ips/#traffic-distribution |  |  |
+| `terminationMessagePolicy` _string_ | The terminationMessagePolicy of the discovery container. |  |  |
+| `resourceGroup` _[ResourceGroup](#resourcegroup)_ | Selects which resources this release renders, so one istiod revision can be installed as one `shared` release plus several `workload` releases, for example one per zone. |  | Enum: [default shared workload]   |
 
 
 
@@ -2461,6 +2467,25 @@ _Appears in:_
 | `enabled` _boolean_ | Enable the untaint controller for new nodes. This aims to solve a race for CNI installation on new nodes. For this to work, the newly added nodes need to have the istio CNI taint as they are added to the cluster. This is usually done by configuring the cluster infra provider. |  |  |
 | `namespace` _string_ | The namespace of the CNI daemonset, incase it's not the same as istiod. |  |  |
 | `name` _string_ | The taint key used by the node-untaint controller to identify nodes that should be untainted. This corresponds to the Helm chart value `values.pilot.taint.name` and the environment variable `PILOT_NODE_UNTAINT_CONTROLLERS_TAINT_NAME` used by istiod. |  |  |
+
+
+#### PodDisruptionBudgetConfig
+
+
+
+Configuration for the istiod PodDisruptionBudget.
+
+
+
+_Appears in:_
+- [PilotConfig](#pilotconfig)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `minAvailable` _[IntOrString](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#intorstring-intstr-util)_ | Minimum available pods (integer or percentage string). Ignored if maxUnavailable is set. |  | XIntOrString: \{\}   |
+| `maxUnavailable` _[IntOrString](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#intorstring-intstr-util)_ | Maximum unavailable pods (integer or percentage string). Takes precedence over minAvailable. |  | XIntOrString: \{\}   |
+| `unhealthyPodEvictionPolicy` _string_ | Eviction policy for unhealthy pods guarded by the PodDisruptionBudget. See https://kubernetes.io/blog/2023/01/06/unhealthy-pod-eviction-policy-for-pdbs/ |  |  |
+| `labels` _object (keys:string, values:string)_ | Additional labels for the istiod PodDisruptionBudget. |  |  |
 
 
 
@@ -2540,6 +2565,7 @@ _Appears in:_
 | `readinessInitialDelaySeconds` _integer_ | Sets the initial delay for readiness probes in seconds. |  |  |
 | `readinessPeriodSeconds` _integer_ | Sets the interval between readiness probes in seconds. |  |  |
 | `readinessFailureThreshold` _integer_ | Sets the number of successive failed probes before indicating readiness failure. |  |  |
+| `readinessTimeoutSeconds` _integer_ | Sets the timeout for readiness probes in seconds. |  |  |
 | `seccompProfile` _[SeccompProfile](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#seccompprofile-v1-core)_ | Configures the seccomp profile for the istio-validation and istio-proxy containers.  See: https://kubernetes.io/docs/tutorials/security/seccomp/ |  |  |
 | `startupProbe` _[StartupProbe](#startupprobe)_ | Configures the startup probe for the istio-proxy container. |  |  |
 | `statusPort` _integer_ | Default port used for the Pilot agent's health checks. |  |  |
@@ -2550,6 +2576,7 @@ _Appears in:_
 | `holdApplicationUntilProxyStarts` _boolean_ | Controls if sidecar is injected at the front of the container list and blocks the start of the other containers until the proxy is ready  Deprecated: replaced by ProxyConfig setting which allows per-pod configuration of this behavior.  Deprecated: Marked as deprecated in pkg/apis/values_types.proto. |  |  |
 | `includeInboundPorts` _string_ | A comma separated list of inbound ports for which traffic is to be redirected to Envoy. The wildcard character '*' can be used to configure redirection for all ports. |  |  |
 | `includeOutboundPorts` _string_ | A comma separated list of outbound ports for which traffic is to be redirected to Envoy, regardless of the destination IP. |  |  |
+| `variant` _string_ | The variant of the proxy container image to use. Options are "debug" or "distroless". Unset will use global.variant. |  |  |
 
 
 #### ProxyConfigConnectionSettings
@@ -2944,6 +2971,25 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `SERVICE_REGISTRY` | Set to only receive service entries that are generated by the platform. These auto generated service entries are combination of services and endpoints that are generated by a specific platform e.g. k8  |
+
+
+#### ResourceGroup
+
+_Underlying type:_ _string_
+
+Selects which resources a release of the istiod or gateway chart renders.
+
+_Validation:_
+- Enum: [default shared workload]
+
+_Appears in:_
+- [PilotConfig](#pilotconfig)
+
+| Field | Description |
+| --- | --- |
+| `default` | Render every resource, as a single release does.  |
+| `shared` | Render everything except the Deployment and HorizontalPodAutoscaler. The Service and PodDisruptionBudget select the pods of every `workload` release of the same revision.  |
+| `workload` | Render only the Deployment and HorizontalPodAutoscaler, named after the release. The Deployment selector adds `app.kubernetes.io/instance: <release>`, so each HorizontalPodAutoscaler only counts the pods of its own release.  |
 
 
 #### ResourceQuotas
@@ -3589,6 +3635,7 @@ _Appears in:_
 | `compatibilityVersion` _string_ | Specifies the compatibility version to use. When this is set, the control plane will be configured with the same defaults as the specified version. |  |  |
 | `experimental` _[RawMessage](#rawmessage)_ | Specifies experimental helm fields that could be removed or changed in the future |  | Schemaless: \{\}   |
 | `gatewayClasses` _[RawMessage](#rawmessage)_ | Configuration for Gateway Classes |  | Schemaless: \{\}   |
+| `platform` _string_ | Specifies the platform the charts are installed on, selecting a platform profile. See manifests/helm-profiles/platform-*.yaml for the supported platforms. |  |  |
 
 
 #### WaypointConfig
@@ -3633,7 +3680,7 @@ _Appears in:_
 | `kind` _string_ | Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  |  |
 | `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  |  |
 | `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
-| `spec` _[ZTunnelSpec](#ztunnelspec)_ |  | \{ namespace:ztunnel version:v1.31.4 \} |  |
+| `spec` _[ZTunnelSpec](#ztunnelspec)_ |  | \{ namespace:ztunnel version:v1.31.6 \} |  |
 | `status` _[ZTunnelStatus](#ztunnelstatus)_ |  |  |  |
 
 
@@ -3660,6 +3707,7 @@ _Appears in:_
 | `image` _string_ | Image name to pull from. Image will be `Hub/Image:Tag-Variant`. If Image contains a "/", it will replace the entire `image` in the pod. |  |  |
 | `network` _string_ | defines the network this cluster belong to. This name corresponds to the networks in the map of mesh networks. |  |  |
 | `affinity` _[Affinity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#affinity-v1-core)_ | K8s affinity to set on the ztunnel Pods. Can be used to exclude ztunnel from being scheduled on specified nodes. |  |  |
+| `trustBundleName` _string_ | trustBundleName, if set, will override the name of the trust bundle secret. If not set, will default to "root-cert". |  |  |
 | `resourceName` _string_ | resourceName, if set, will override the naming of resources. If not set, will default to the release name. It is recommended to not set this; this is primarily for backwards compatibility. |  |  |
 | `annotations` _object (keys:string, values:string)_ | Annotations to apply to all top level resources |  |  |
 | `labels` _object (keys:string, values:string)_ | Labels to apply to all top level resources |  |  |
@@ -3747,7 +3795,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, master, v1.33.0-alpha.c8acd7ea. | v1.31.4 | Enum: [v1.31-latest v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 master v1.33.0-alpha.c8acd7ea]   |
+| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.b3a7df8f. | v1.31.6 | Enum: [v1.31-latest v1.31.6 v1.31.5 v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.10 v1.30.9 v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 master v1.33.0-alpha.b3a7df8f]   |
 | `namespace` _string_ | Namespace to which the Istio ztunnel component should be installed. | ztunnel |  |
 | `values` _[ZTunnelValues](#ztunnelvalues)_ | Defines the values to be passed to the Helm charts when installing Istio ztunnel. |  |  |
 | `targetRef` _[TargetReference](#targetreference)_ | The Istio control plane that this ZTunnel instance is associated with. Valid references are Istio and IstioRevision resources, Istio resources are always resolved to their current active revision. Values relevant for ZTunnel will be copied from the referenced IstioRevision resource, these are `spec.values.global`, `spec.values.meshConfig`, `spec.values.revision`. Any user configuration in the ZTunnel spec will always take precedence over the settings copied from the Istio resource, however. |  |  |
@@ -3951,7 +3999,7 @@ _Appears in:_
 | `kind` _string_ | Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  |  |
 | `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  |  |
 | `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
-| `spec` _[ZTunnelSpec](#ztunnelspec)_ |  | \{ namespace:ztunnel profile:ambient version:v1.31.4 \} |  |
+| `spec` _[ZTunnelSpec](#ztunnelspec)_ |  | \{ namespace:ztunnel profile:ambient version:v1.31.6 \} |  |
 | `status` _[ZTunnelStatus](#ztunnelstatus)_ |  |  |  |
 
 
@@ -4009,7 +4057,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.30-latest, v1.30.8, v1.30.7, v1.30.6, v1.30.5, v1.30.4, v1.30.3, v1.30.2, v1.30.1, v1.30.0, master, v1.33.0-alpha.c8acd7ea. | v1.31.4 | Enum: [v1.31-latest v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 master v1.33.0-alpha.c8acd7ea]   |
+| `version` _string_ | Defines the version of Istio to install. Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.b3a7df8f. | v1.31.6 | Enum: [v1.31-latest v1.31.6 v1.31.5 v1.31.4 v1.31.3 v1.31.2 v1.31.1 v1.31.0 v1.30-latest v1.30.10 v1.30.9 v1.30.8 v1.30.7 v1.30.6 v1.30.5 v1.30.4 v1.30.3 v1.30.2 v1.30.1 v1.30.0 v1.29-latest v1.29.10 v1.29.9 v1.29.8 v1.29.7 v1.29.6 v1.29.5 v1.29.4 v1.29.3 v1.29.2 v1.29.1 v1.29.0 v1.28-latest v1.28.10 v1.28.9 v1.28.8 v1.28.7 v1.28.6 v1.28.5 v1.28.4 v1.28.3 v1.28.2 v1.28.1 v1.28.0 v1.27-latest v1.27.9 v1.27.8 v1.27.7 v1.27.6 v1.27.5 v1.27.4 v1.27.3 v1.27.2 v1.27.1 v1.27.0 v1.26-latest v1.26.8 v1.26.7 v1.26.6 v1.26.5 v1.26.4 v1.26.3 v1.26.2 v1.26.1 v1.26.0 v1.25-latest v1.25.5 v1.25.4 v1.25.3 v1.25.2 v1.25.1 v1.24-latest v1.24.6 v1.24.5 v1.24.4 v1.24.3 v1.24.2 v1.24.1 v1.24.0 master v1.33.0-alpha.b3a7df8f]   |
 | `profile` _string_ | The built-in installation configuration profile to use. The 'default' profile is 'ambient' and it is always applied. Must be one of: ambient, default, demo, empty, external, preview, remote, stable. | ambient | Enum: [ambient default demo empty external openshift-ambient openshift preview remote stable]   |
 | `namespace` _string_ | Namespace to which the Istio ztunnel component should be installed. | ztunnel |  |
 | `values` _[ZTunnelValues](#ztunnelvalues)_ | Defines the values to be passed to the Helm charts when installing Istio ztunnel. |  |  |

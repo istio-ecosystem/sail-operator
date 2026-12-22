@@ -22,8 +22,8 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/rest"
-	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 )
 
 // restClientGetter is required by helm to instantiate ActionConfig
@@ -45,18 +45,22 @@ func NewRESTClientGetter(config *rest.Config) genericclioptions.RESTClientGetter
 		return memory.NewMemCacheClient(discoveryClient), nil
 	})
 	c.getRESTMapper = sync.OnceValues(func() (meta.RESTMapper, error) {
-		discoveryClient, err := c.getDiscoveryClient()
+		httpClient, err := rest.HTTPClientFor(config)
 		if err != nil {
 			return nil, err
 		}
-		mapper := restmapper.NewDeferredDiscoveryRESTMapper(discoveryClient)
-		return restmapper.NewShortcutExpander(mapper, discoveryClient, nil), nil
+		return apiutil.NewDynamicRESTMapper(config, httpClient)
 	})
 	return c
 }
 
+// ToRESTConfig returns a copy of the config. Callers may modify the returned
+// config: kubectl's ClientForMapping, which Helm uses for every resource, sets
+// GroupVersion and APIPath on it. The getter is shared by all reconcilers, so
+// returning the shared config lets concurrent reconciles overwrite each other's
+// GroupVersion and send requests to the wrong API group.
 func (c *restClientGetter) ToRESTConfig() (*rest.Config, error) {
-	return c.config, nil
+	return rest.CopyConfig(c.config), nil
 }
 
 func (c *restClientGetter) ToDiscoveryClient() (discovery.CachedDiscoveryInterface, error) {

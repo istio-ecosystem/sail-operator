@@ -1,0 +1,15 @@
+category: changed
+title: Render and apply the istiod Helm charts only when they can have changed
+description: |
+  Every IstioRevision reconciliation re-rendered and re-applied the istiod and
+  base Helm charts, including the ones triggered by workload events, which can
+  only ever change a status condition.
+
+  The charts are now applied when something that determines what they render
+  has changed: the revision's spec, the operator's configuration, or the charts
+  shipped in the operator image. Drift is still repaired, and promptly: the
+  controller already watches every resource the charts create, and an event on
+  one of them now forces a full apply. An hourly backstop reapplies the charts
+  regardless, so a drift event that was missed cannot leave the cluster
+  diverged indefinitely, and restarting the operator reapplies them once, which
+  repairs anything that changed while it was down.

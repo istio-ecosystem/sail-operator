@@ -16,19 +16,28 @@ package istiorevision
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
+	"github.com/istio-ecosystem/sail-operator/pkg/helm"
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	sharedreconcile "github.com/istio-ecosystem/sail-operator/pkg/reconcile"
 	"github.com/istio-ecosystem/sail-operator/pkg/reconciler"
 	"github.com/istio-ecosystem/sail-operator/pkg/scheme"
+	"github.com/istio-ecosystem/sail-operator/pkg/test/podwatch"
 	. "github.com/onsi/gomega"
+	"helm.sh/helm/v4/pkg/release"
+	releasecommon "helm.sh/helm/v4/pkg/release/common"
+	releasev1 "helm.sh/helm/v4/pkg/release/v1"
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -38,6 +47,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -459,6 +469,55 @@ func TestMapEndpointSliceToReconcileRequests(t *testing.T) {
 		g := NewWithT(t)
 		g.Expect(got).To(HaveLen(len(tc.expected)))
 		g.Expect(got).To(ContainElements(tc.expected))
+	}
+}
+
+func TestMapPodToReconcileRequest(t *testing.T) {
+	testCases := []struct {
+		name        string
+		labels      map[string]string
+		annotations map[string]string
+		phase       corev1.PodPhase
+		expected    []reconcile.Request
+	}{
+		{
+			name:     "running pod with rev label",
+			labels:   map[string]string{"istio.io/rev": "my-rev"},
+			phase:    corev1.PodRunning,
+			expected: []reconcile.Request{{Name: "my-rev"}},
+		},
+		{
+			name:        "running pod with injected rev annotation",
+			annotations: map[string]string{"istio.io/rev": "my-rev"},
+			phase:       corev1.PodRunning,
+			expected:    []reconcile.Request{{Name: "my-rev"}},
+		},
+		{
+			name:     "pod without istio labels or annotations",
+			phase:    corev1.PodRunning,
+			expected: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cl := fake.NewClientBuilder().WithScheme(scheme.Scheme).Build()
+			r := NewReconciler(newReconcilerTestConfig(t), cl, scheme.Scheme, nil)
+
+			pod := &corev1.Pod{
+				Name:        "pod",
+				Namespace:   "test",
+				Labels:      tc.labels,
+				Annotations: tc.annotations,
+				Status:      corev1.PodStatus{Phase: tc.phase},
+			}
+
+			got := r.mapPodToReconcileRequest(context.Background(), pod)
+
+			g := NewWithT(t)
+			g.Expect(got).To(HaveLen(len(tc.expected)))
+			g.Expect(got).To(ContainElements(tc.expected))
+		})
 	}
 }
 
@@ -1044,4 +1103,309 @@ func newReconcilerTestConfig(t *testing.T) config.ReconcilerConfig {
 		DefaultProfile:          "",
 		MaxConcurrentReconciles: 1,
 	}
+}
+
+func TestPodWatchPredicate(t *testing.T) {
+	podwatch.Run(t, podWatchPredicate(), map[string]bool{
+		"pod referencing a revision is created": true,
+
+		// Metadata the platform writes over a pod lifecycle.
+		"the pod is bound to a node":                    false,
+		"CNI writes the pod-network annotation":         false,
+		"Multus writes the network-status annotation":   false,
+		"job controller removes its tracking finalizer": false,
+		"pod is marked for deletion":                    false,
+		"pod is adopted by a ReplicaSet":                false,
+		"the app label changes":                         false,
+		"the prometheus.io/scrape annotation is added":  false,
+		"a container restarts":                          false,
+
+		// Terminal pods no longer count toward their revision, so entering a terminal
+		// phase must wake the controller despite being a status-only update.
+		"pod starts running": false,
+		"completed pod is recorded as failed (terminal state to terminal state)": false,
+		"injected pod completes":                  true,
+		"injected pod fails":                      true,
+		"pod with injection label only completes": true,
+
+		// Pods with only the injected annotation still count toward their revision until they complete.
+		"pod with injected annotation only completes": true,
+		"pod loses its injected annotation":           true,
+		"pod's injected annotation changes":           true,
+
+		// Which revision a pod references.
+		"pod is moved to another revision": true,
+		"pod loses its injection label":    true,
+		"pod opts out of injection":        true,
+		"pod joins a revision":             true,
+		"pod loses all injection metadata": true,
+
+		// Ignore status-only completion updates from pods outside the mesh, as they never affect revisions.
+		"pod with no injection metadata completes":          false,
+		"pod with no injection metadata is bound to a node": false,
+		"istiod pod fails": false,
+
+		// Ignore removals of already-terminal pods; they no longer affect InUse (e.g., CronJob pruning).
+		"running pod is deleted":                                true,
+		"failed pod is deleted":                                 false,
+		"completed pod is deleted":                              false,
+		"completed pod is deleted but its final state was lost": true,
+	})
+}
+
+// TestPodWatchPredicateHonorsIgnoreAnnotation covers the opt-out, which is specific to this
+// controller rather than shared with other pod watches.
+func TestPodWatchPredicateHonorsIgnoreAnnotation(t *testing.T) {
+	g := NewWithT(t)
+
+	oldPod := podwatch.InjectedPod()
+	newPod := oldPod.DeepCopy()
+	newPod.Annotations["sailoperator.io/ignore"] = "true"
+	newPod.Status.Phase = corev1.PodSucceeded
+
+	result := podWatchPredicate().Update(event.UpdateEvent{ObjectOld: oldPod, ObjectNew: newPod})
+	g.Expect(result).To(BeFalse(), "the opt-out annotation must suppress an otherwise relevant event")
+}
+
+func TestReconcileChartApply(t *testing.T) {
+	const version = "v1.31.4"
+
+	newTestReconciler := func() (*Reconciler, *v1.IstioRevision, *countingChartReconciler) {
+		rev := &v1.IstioRevision{
+			Name: "default",
+			Spec: v1.IstioRevisionSpec{
+				Version:   version,
+				Namespace: "istio-system",
+				Values: &v1.Values{
+					Revision: new(""),
+					Global:   &v1.GlobalConfig{IstioNamespace: new("istio-system")},
+				},
+			},
+		}
+		cfg := config.ReconcilerConfig{
+			ResourceFS: fstest.MapFS{
+				version + "/charts/istiod/Chart.yaml": &fstest.MapFile{Data: []byte("name: istiod\n")},
+				version + "/charts/base/Chart.yaml":   &fstest.MapFile{Data: []byte("name: base\n")},
+			},
+			Platform:                config.PlatformKubernetes,
+			MaxConcurrentReconciles: 1,
+		}
+		cl := fake.NewClientBuilder().
+			WithScheme(scheme.Scheme).
+			WithStatusSubresource(&v1.IstioRevision{}).
+			WithObjects(rev, &corev1.Namespace{Name: "istio-system"}).
+			Build()
+		chartManager := newCountingChartReconciler()
+		return NewReconciler(cfg, cl, scheme.Scheme, chartManager), rev, chartManager
+	}
+
+	t.Run("installs on the first reconciliation", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		result, err := r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(Equal(2), "istiod and base charts")
+		// Without this the backstop would never fire for a revision that nothing ever
+		// touches again.
+		g.Expect(result.RequeueAfter).To(Equal(chartstate.DefaultBackstopInterval))
+	})
+
+	t.Run("does not install again when nothing changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		// Stands in for every reconciliation triggered by workload churn: a pod event
+		// reaches this controller, the InUse condition is recomputed, and no Helm work is
+		// done.
+		result, err := r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(Equal(installs), "an unchanged reconciliation must not render or apply the charts")
+		g.Expect(result.RequeueAfter).To(BeNumerically(">", 0), "the backstop must stay scheduled")
+		g.Expect(result.RequeueAfter).To(BeNumerically("<=", chartstate.DefaultBackstopInterval))
+	})
+
+	t.Run("installs again when the spec changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		// The API server bumps the generation when the spec changes; that bump is what the
+		// controller tracks, so the test has to reproduce it along with the edit.
+		rev.Spec.Values.MeshConfig = &v1.MeshConfig{TrustDomain: new("example.com")}
+		rev.Generation++
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	t.Run("installs again when a chart-owned resource changed", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		// What the watch does when someone edits or deletes a resource the charts own.
+		r.chartState.MarkDirty(rev.Name)
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	t.Run("retries after a failed install", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+		chartManager.err = errors.New("apiserver is down")
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).To(HaveOccurred())
+		installs := chartManager.installs
+
+		// A failed install must not be recorded as done, or the charts would not be
+		// installed until the backstop an hour later.
+		chartManager.err = nil
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+
+	// A Helm release can be left missing, stuck pending or failed by something other than
+	// this controller: Helm keeps releases in Secrets that carry no owner reference back to
+	// the revision, so no watch can report it. Nothing about the revision or its resources
+	// has changed in any of these cases, so only looking at the release itself finds them,
+	// and applying is what repairs them.
+	releaseStates := map[string]struct {
+		status  releasecommon.Status
+		missing bool
+	}{
+		"a missing release is reinstalled":          {missing: true},
+		"a release stuck pending-install is healed": {status: releasecommon.StatusPendingInstall},
+		"a release stuck pending-upgrade is healed": {status: releasecommon.StatusPendingUpgrade},
+		"a release stuck uninstalling is healed":    {status: releasecommon.StatusUninstalling},
+		"a failed release is healed":                {status: releasecommon.StatusFailed},
+	}
+	for name, state := range releaseStates {
+		t.Run(name, func(t *testing.T) {
+			g := NewWithT(t)
+			r, rev, chartManager := newTestReconciler()
+
+			_, err := r.Reconcile(context.TODO(), rev)
+			g.Expect(err).NotTo(HaveOccurred())
+			installs := chartManager.installs
+
+			// Corrupt the release out of band, leaving everything else untouched.
+			if state.missing {
+				chartManager.releases = map[string]bool{}
+			} else {
+				chartManager.status = state.status
+			}
+
+			_, err = r.Reconcile(context.TODO(), rev)
+
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+		})
+	}
+
+	t.Run("reinstalls for a revision recreated under the same name", func(t *testing.T) {
+		g := NewWithT(t)
+		r, rev, chartManager := newTestReconciler()
+		rev.UID = "11111111-1111-1111-1111-111111111111"
+
+		_, err := r.Reconcile(context.TODO(), rev)
+		g.Expect(err).NotTo(HaveOccurred())
+		installs := chartManager.installs
+
+		// A delete and recreate of the same spec: the generation restarts, so only the UID
+		// distinguishes the new object from the one whose charts were applied. Its owner
+		// reference differs too, so the charts really do render differently.
+		rev.UID = "22222222-2222-2222-2222-222222222222"
+		_, err = r.Reconcile(context.TODO(), rev)
+
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(chartManager.installs).To(BeNumerically(">", installs))
+	})
+}
+
+func TestReleasesForRevision(t *testing.T) {
+	revision := func(name string) *v1.IstioRevision {
+		return &v1.IstioRevision{
+			ObjectMeta: metav1.ObjectMeta{Name: name},
+			Spec:       v1.IstioRevisionSpec{Namespace: "istio-system"},
+		}
+	}
+
+	t.Run("the default revision also owns the base release", func(t *testing.T) {
+		g := NewWithT(t)
+		// The base chart is installed into the operator namespace alongside istiod, and only
+		// for the default revision, so only then can its release state force an apply.
+		g.Expect(releasesForRevision("sail-operator", revision("default"))).To(ConsistOf(
+			chartstate.Release{Namespace: "istio-system", Name: "default-istiod"},
+			chartstate.Release{Namespace: "sail-operator", Name: "default-base"},
+		))
+	})
+
+	t.Run("a named revision owns only its istiod release", func(t *testing.T) {
+		g := NewWithT(t)
+		g.Expect(releasesForRevision("sail-operator", revision("my-rev"))).To(ConsistOf(
+			chartstate.Release{Namespace: "istio-system", Name: "my-rev-istiod"},
+		))
+	})
+}
+
+// countingChartReconciler counts chart installs and keeps just enough release state for the
+// reconciler's release health probe: an installed chart reports a deployed release, as the
+// real Helm storage would.
+type countingChartReconciler struct {
+	installs int
+	err      error
+	// status of the releases this reconciler reports; deployed unless a test says otherwise.
+	status releasecommon.Status
+	// releases that have been installed, keyed by namespace/name.
+	releases map[string]bool
+}
+
+func newCountingChartReconciler() *countingChartReconciler {
+	return &countingChartReconciler{status: releasecommon.StatusDeployed, releases: map[string]bool{}}
+}
+
+func (c *countingChartReconciler) UpgradeOrInstallChart(
+	_ context.Context, _ fs.FS, _ string, _ helm.Values, namespace, releaseName string, _ *metav1.OwnerReference,
+) (release.Releaser, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
+	c.installs++
+	c.releases[namespace+"/"+releaseName] = true
+	return c.release(), nil
+}
+
+func (c *countingChartReconciler) UninstallChart(_ context.Context, releaseName, namespace string) (*release.UninstallReleaseResponse, error) {
+	delete(c.releases, namespace+"/"+releaseName)
+	return &release.UninstallReleaseResponse{}, nil
+}
+
+func (c *countingChartReconciler) GetRelease(_ context.Context, namespace, releaseName string) (release.Releaser, error) {
+	if !c.releases[namespace+"/"+releaseName] {
+		return nil, nil
+	}
+	return c.release(), nil
+}
+
+func (c *countingChartReconciler) release() *releasev1.Release {
+	return &releasev1.Release{Info: &releasev1.Info{Status: c.status}}
 }

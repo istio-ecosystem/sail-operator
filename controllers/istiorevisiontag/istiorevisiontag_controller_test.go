@@ -30,6 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 const revName = "istio-revision"
@@ -41,6 +42,7 @@ func TestDetermineInUseCondition(t *testing.T) {
 		podLabels           map[string]string
 		podAnnotations      map[string]string
 		nsLabels            map[string]string
+		podPhase            corev1.PodPhase
 		enableAllNamespaces bool
 		interceptors        interceptor.Funcs
 		matchesTag          string
@@ -96,6 +98,28 @@ func TestDetermineInUseCondition(t *testing.T) {
 		{
 			podLabels:  map[string]string{"sidecar.istio.io/inject": "true", "istio.io/rev": "my-rev"},
 			matchesTag: "my-rev",
+		},
+
+		// pod succeeded: a terminal pod must not keep the tag in use
+		{
+			podLabels:  map[string]string{"istio.io/rev": "default"},
+			podPhase:   corev1.PodSucceeded,
+			matchesTag: "",
+		},
+
+		// pod failed: a terminal pod must not keep the tag in use
+		{
+			podLabels:  map[string]string{"istio.io/rev": "default"},
+			podPhase:   corev1.PodFailed,
+			matchesTag: "",
+		},
+
+		// a terminal pod does not stop an injection-labeled namespace from keeping the tag in use
+		{
+			nsLabels:   map[string]string{"istio-injection": "enabled"},
+			podLabels:  map[string]string{"istio.io/rev": "default"},
+			podPhase:   corev1.PodFailed,
+			matchesTag: "default",
 		},
 
 		// ns and pod labels
@@ -196,6 +220,9 @@ func TestDetermineInUseCondition(t *testing.T) {
 					nameBuilder.WriteString(k + ":" + v + ",")
 				}
 			}
+			if len(tc.podPhase) > 0 {
+				nameBuilder.WriteString("Phase:" + string(tc.podPhase) + ",")
+			}
 			name := strings.TrimSuffix(nameBuilder.String(), ",")
 
 			t.Run(name, func(t *testing.T) {
@@ -231,6 +258,9 @@ func TestDetermineInUseCondition(t *testing.T) {
 					Namespace:   namespace,
 					Labels:      tc.podLabels,
 					Annotations: tc.podAnnotations,
+					Status: corev1.PodStatus{
+						Phase: tc.podPhase,
+					},
 				}
 
 				cl := fake.NewClientBuilder().
@@ -272,6 +302,53 @@ func newReconcilerTestConfig(t *testing.T) config.ReconcilerConfig {
 		Platform:                config.PlatformKubernetes,
 		DefaultProfile:          "",
 		MaxConcurrentReconciles: 1,
+	}
+}
+
+func TestMapPodToReconcileRequest(t *testing.T) {
+	testCases := []struct {
+		name     string
+		labels   map[string]string
+		phase    corev1.PodPhase
+		expected []reconcile.Request
+	}{
+		{
+			name:     "running pod referencing a tag",
+			labels:   map[string]string{"istio.io/rev": "my-tag"},
+			phase:    corev1.PodRunning,
+			expected: []reconcile.Request{{Name: "my-tag"}},
+		},
+		{
+			name:     "terminal pod referencing a tag still enqueues",
+			labels:   map[string]string{"istio.io/rev": "my-tag"},
+			phase:    corev1.PodFailed,
+			expected: []reconcile.Request{{Name: "my-tag"}},
+		},
+		{
+			name:     "pod without istio labels",
+			phase:    corev1.PodRunning,
+			expected: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cl := fake.NewClientBuilder().WithScheme(scheme.Scheme).Build()
+			r := NewReconciler(newReconcilerTestConfig(t), cl, scheme.Scheme, nil)
+
+			pod := &corev1.Pod{
+				Name:      "pod",
+				Namespace: "test",
+				Labels:    tc.labels,
+				Status:    corev1.PodStatus{Phase: tc.phase},
+			}
+
+			got := r.mapPodToReconcileRequest(context.Background(), pod)
+
+			g := NewWithT(t)
+			g.Expect(got).To(HaveLen(len(tc.expected)))
+			g.Expect(got).To(ContainElements(tc.expected))
+		})
 	}
 }
 

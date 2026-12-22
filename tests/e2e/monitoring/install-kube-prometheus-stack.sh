@@ -33,6 +33,13 @@ ACTION="${1:-install}"
 
 uninstall() {
   if helm status "${PROM_RELEASE}" -n "${PROM_NAMESPACE}" &>/dev/null; then
+    # The Prometheus Operator puts a finalizer (monitoring.coreos.com/status-cleanup)
+    # on Prometheus resources, and only the running operator can remove it.
+    # helm uninstall deletes the operator Deployment and the Prometheus CR together,
+    # which can leave the CR stuck in Terminating. Delete the CRs first, while the
+    # operator is still running.
+    kubectl delete prometheuses.monitoring.coreos.com --all -n "${PROM_NAMESPACE}" \
+      --ignore-not-found --wait --timeout="${WAIT_TIMEOUT}"
     helm uninstall "${PROM_RELEASE}" --namespace "${PROM_NAMESPACE}" --wait --timeout "${WAIT_TIMEOUT}"
   fi
   kubectl delete namespace "${PROM_NAMESPACE}" --ignore-not-found --wait --timeout="${WAIT_TIMEOUT}"

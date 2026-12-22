@@ -18,9 +18,12 @@ package library
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/istio-ecosystem/sail-operator/chart"
@@ -108,37 +111,52 @@ func forEachChartCRD(fn func(obj *unstructured.Unstructured)) {
 func deleteAllIstioCRDs(ctx context.Context) {
 	var names []string
 	forEachChartCRD(func(obj *unstructured.Unstructured) {
-		name := obj.GetName()
-		names = append(names, name)
+		names = append(names, obj.GetName())
+	})
+
+	// The apiserver's CRD finalizer can hang for minutes if its unpaginated list of a CRD's
+	// instances fails with "storage is (re)initializing", so wait until that list succeeds.
+	Eventually(func(g Gomega) {
+		crds := &apiextensionsv1.CustomResourceDefinitionList{}
+		g.Expect(cl.List(ctx, crds)).To(Succeed())
+		errs := make([]error, len(crds.Items))
+		var wg sync.WaitGroup
+		for i, crd := range crds.Items {
+			for _, v := range crd.Spec.Versions {
+				if v.Storage && slices.Contains(names, crd.Name) {
+					gvr := schema.GroupVersionResource{Group: crd.Spec.Group, Version: v.Name, Resource: crd.Spec.Names.Plural}
+					wg.Go(func() { _, errs[i] = dynamicClient.Resource(gvr).List(ctx, metav1.ListOptions{}) })
+				}
+			}
+		}
+		wg.Wait()
+		g.Expect(errors.Join(errs...)).NotTo(HaveOccurred())
+	}).Should(Succeed())
+
+	for _, name := range names {
 		err := dynamicClient.Resource(crdGVR).Delete(ctx, name, metav1.DeleteOptions{})
 		if err != nil && !apierrors.IsNotFound(err) {
 			GinkgoWriter.Printf("Warning: failed to delete CRD %s: %v\n", name, err)
 		}
-	})
-	if len(names) == 0 {
-		return
 	}
 
-	// CRC nodes are small, and the apiextensions cleanup finalizer can leave
-	// these CRDs Terminating for longer than the suite's 3 minute wait.
-	// Once deletion has started, drop the finalizers so the next poll sees them gone.
 	Eventually(func(g Gomega) {
-		for _, name := range names {
-			got, err := dynamicClient.Resource(crdGVR).Get(ctx, name, metav1.GetOptions{})
-			if apierrors.IsNotFound(err) {
-				continue
-			}
-			g.Expect(err).NotTo(HaveOccurred(), "unexpected error getting CRD %s", name)
-			if got.GetDeletionTimestamp() != nil && len(got.GetFinalizers()) > 0 {
-				_, patchErr := dynamicClient.Resource(crdGVR).Patch(
-					ctx, name, types.MergePatchType, []byte(`{"metadata":{"finalizers":[]}}`), metav1.PatchOptions{})
-				if patchErr != nil && !apierrors.IsNotFound(patchErr) {
-					g.Expect(patchErr).NotTo(HaveOccurred(), "clear finalizers on terminating CRD %s", name)
-				}
-			}
-			g.Expect(false).To(BeTrue(), "CRD %s still exists (may still be terminating)", name)
+		crds := &apiextensionsv1.CustomResourceDefinitionList{}
+		g.Expect(cl.List(ctx, crds)).To(Succeed())
+		for _, crd := range crds.Items {
+			g.Expect(names).NotTo(ContainElement(crd.Name), "CRD %s still exists (may still be terminating)", crd.Name)
 		}
-	}).WithTimeout(6 * time.Minute).Should(Succeed())
+	}).Should(Succeed())
+}
+
+// waitForCRDsReady waits until every CRD reported by the library is Established.
+// Deleting CRDs whose storage is still initializing can leave them stuck terminating.
+func waitForCRDsReady(lib *install.Library) {
+	Eventually(func(g Gomega) {
+		status := lib.Status()
+		g.Expect(status.CRDs).NotTo(BeEmpty())
+		g.Expect(status.CRDState).To(Equal(install.CRDManagementStateReady), status.CRDMessage)
+	}).Should(Succeed())
 }
 
 func createAllIstioCRDs(ctx context.Context) {
@@ -210,9 +228,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership", "crc"), Orde
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			Eventually(func() int {
-				return len(lib.Status().CRDs)
-			}).Should(BeNumerically(">", 0))
+			waitForCRDsReady(lib)
 			Success("Library reconciled CRDs")
 		})
 
@@ -280,6 +296,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership", "crc"), Orde
 				info := findCRDInfo(lib.Status().CRDs, testCRDName)
 				return info != nil && info.Managed
 			}).Should(BeTrue())
+			waitForCRDsReady(lib)
 			Success("Library created and manages " + testCRDName)
 		})
 
@@ -362,9 +379,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership", "crc"), Orde
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			Eventually(func() int {
-				return len(lib.Status().CRDs)
-			}).Should(BeNumerically(">", 0))
+			waitForCRDsReady(lib)
 			Success("Library reconciled CRDs with overwrite func")
 		})
 

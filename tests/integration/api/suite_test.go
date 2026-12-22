@@ -52,6 +52,7 @@ var (
 	cancel    context.CancelFunc
 
 	chartManager               *helm.ChartManager
+	chartApplies               *chartApplyCounter
 	istioReconciler            *istio.Reconciler
 	istioRevisionReconciler    *istiorevision.Reconciler
 	istioRevisionTagReconciler *istiorevisiontag.Reconciler
@@ -96,7 +97,8 @@ var _ = BeforeSuite(func() {
 	cl := mgr.GetClient()
 	scheme := mgr.GetScheme()
 	istioReconciler = istio.NewReconciler(cfg, cl, scheme)
-	istioRevisionReconciler = istiorevision.NewReconciler(cfg, cl, scheme, chartManager)
+	chartApplies = newChartApplyCounter(chartManager)
+	istioRevisionReconciler = istiorevision.NewReconciler(cfg, cl, scheme, chartApplies)
 	istioRevisionTagReconciler = istiorevisiontag.NewReconciler(cfg, cl, scheme, chartManager)
 	istioCNIReconciler = istiocni.NewReconciler(cfg, cl, scheme, chartManager)
 	zTunnelReconciler = ztunnel.NewReconciler(cfg, cl, scheme, chartManager)

@@ -19,9 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/go-logr/logr"
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartdrift"
+	"github.com/istio-ecosystem/sail-operator/pkg/chartstate"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
 	"github.com/istio-ecosystem/sail-operator/pkg/enqueuelogger"
@@ -48,6 +51,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -61,15 +65,18 @@ type Reconciler struct {
 	client.Client
 	Config       config.ReconcilerConfig
 	Scheme       *runtime.Scheme
-	ChartManager *helm.ChartManager
+	ChartManager helm.ChartReconciler
+
+	chartState *chartstate.StateStore
 }
 
-func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager *helm.ChartManager) *Reconciler {
+func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *runtime.Scheme, chartManager helm.ChartReconciler) *Reconciler {
 	return &Reconciler{
 		Config:       cfg,
 		Client:       client,
 		Scheme:       scheme,
 		ChartManager: chartManager,
+		chartState:   chartstate.NewStateStore(chartstate.DefaultBackstopInterval),
 	}
 }
 
@@ -87,40 +94,49 @@ func NewReconciler(cfg config.ReconcilerConfig, client client.Client, scheme *ru
 func (r *Reconciler) Reconcile(ctx context.Context, rev *v1.IstioRevision) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
-	reconcileErr := r.doReconcile(ctx, rev)
+	result, reconcileErr := r.doReconcile(ctx, rev)
 
 	log.Info("Reconciliation done. Updating status.")
 	statusErr := r.updateStatus(ctx, rev, reconcileErr)
 
-	return ctrl.Result{}, errors.Join(reconcileErr, statusErr)
+	return result, errors.Join(reconcileErr, statusErr)
 }
 
-func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) error {
+func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 	istiodReconciler := r.newIstiodReconciler()
 
 	// CRD-specific validations
 	if err := r.validateRevisionConsistency(rev); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 	if err := r.validateNoTagConflict(ctx, rev); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
 	revVersion, err := istioversion.Resolve(rev.Spec.Version)
 	if err != nil {
 		if istioversion.IsEOLVersion(rev.Spec.Version) {
-			return reconciler.NewValidationError(fmt.Sprintf("IstioRevision version %q is EOL and cannot be installed", rev.Spec.Version))
+			return ctrl.Result{}, reconciler.NewValidationError(fmt.Sprintf("IstioRevision version %q is EOL and cannot be installed", rev.Spec.Version))
 		}
-		return fmt.Errorf("failed to resolve Istio version %s: %w", rev.Spec.Version, err)
+		return ctrl.Result{}, fmt.Errorf("failed to resolve Istio version %s: %w", rev.Spec.Version, err)
 	}
 
 	// General validations
 	if err := istiodReconciler.Validate(ctx, revVersion, rev.Spec.Namespace, rev.Spec.Values); err != nil {
-		return err
+		return ctrl.Result{}, err
 	}
 
-	log.Info("Installing Helm chart")
+	decision, err := r.decideChartApply(ctx, rev)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !decision.Apply {
+		log.V(2).Info("Skipping Helm chart installation; no change since last apply")
+		return ctrl.Result{RequeueAfter: decision.RequeueAfter}, nil
+	}
+
+	log.Info("Installing Helm chart", "reason", decision.Reason)
 	ownerReference := metav1.OwnerReference{
 		APIVersion:         v1.GroupVersion.String(),
 		Kind:               v1.IstioRevisionKind,
@@ -129,12 +145,37 @@ func (r *Reconciler) doReconcile(ctx context.Context, rev *v1.IstioRevision) err
 		Controller:         new(true),
 		BlockOwnerDeletion: new(true),
 	}
-	return istiodReconciler.Install(ctx, revVersion, rev.Spec.Namespace, rev.Spec.Values, rev.Name, &ownerReference)
+	if err := istiodReconciler.Install(ctx, revVersion, rev.Spec.Namespace, rev.Spec.Values, rev.Name, &ownerReference); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	r.chartState.RecordSuccess(decision, time.Now())
+	return ctrl.Result{RequeueAfter: chartstate.DefaultBackstopInterval}, nil
+}
+
+func (r *Reconciler) decideChartApply(ctx context.Context, rev *v1.IstioRevision) (chartstate.Decision, error) {
+	decision := r.chartState.Decide(time.Now(), chartstate.NewObjectRef(rev))
+	if decision.Apply {
+		return decision, nil
+	}
+
+	reason, err := chartstate.ReleaseApplyReason(ctx, r.ChartManager, releasesForRevision(r.Config.OperatorNamespace, rev))
+	if err != nil {
+		return chartstate.Decision{}, err
+	}
+	if reason != chartstate.ReasonNone {
+		return decision.ApplyFor(reason), nil
+	}
+	return decision, nil
 }
 
 func (r *Reconciler) Finalize(ctx context.Context, rev *v1.IstioRevision) error {
 	istiodReconciler := r.newIstiodReconciler()
-	return istiodReconciler.Uninstall(ctx, rev.Spec.Namespace, rev.Name)
+	if err := istiodReconciler.Uninstall(ctx, rev.Spec.Namespace, rev.Name); err != nil {
+		return err
+	}
+	r.chartState.Forget(rev.Name)
+	return nil
 }
 
 func (r *Reconciler) newIstiodReconciler() *sharedreconcile.IstiodReconciler {
@@ -224,9 +265,15 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// mainObjectHandler handles the IstioRevision watch events
 	mainObjectHandler := wrapEventHandler(logger, &handler.EnqueueRequestForObject{})
 
-	// ownedResourceHandler handles resources that are owned by the IstioRevision CR
-	ownedResourceHandler := wrapEventHandler(logger,
-		handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevision{}, handler.OnlyControllerOwner()))
+	// ownedResourceHandler handles resources that are owned by the IstioRevision CR.
+	// These are the resources the Helm charts create, so besides enqueueing the owning
+	// revision, an event here is the signal that the charts have to be applied again to
+	// repair whatever changed.
+	ownedResourceHandler := chartdrift.NewMarkingHandler(
+		wrapEventHandler(logger,
+			handler.EnqueueRequestForOwner(r.Scheme, r.RESTMapper(), &v1.IstioRevision{}, handler.OnlyControllerOwner())),
+		chartdrift.ControllerOwnerNames(v1.GroupVersion.String(), v1.IstioRevisionKind),
+		r.chartState.MarkDirty)
 
 	// nsHandler triggers reconciliation in two cases:
 	// - when a namespace that is referenced in IstioRevision.spec.namespace is
@@ -250,7 +297,12 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 	// endpointSliceHandler triggers reconciliation if the EndpointSlice is owned directly by an IstioRevision,
 	// or if it's owned by an Endpoints object which in turn is owned by an IstioRevision.
-	endpointSliceHandler := wrapEventHandler(logger, handler.EnqueueRequestsFromMapFunc(r.mapEndpointSliceToReconcileRequests))
+	// EndpointSlices are created by the istiod chart, so like the other owned resources their
+	// events mark the revision for a Helm apply.
+	endpointSliceHandler := chartdrift.NewMarkingHandler(
+		wrapEventHandler(logger, handler.EnqueueRequestsFromMapFunc(r.mapEndpointSliceToReconcileRequests)),
+		chartdrift.RequestNames(r.mapEndpointSliceToReconcileRequests),
+		r.chartState.MarkDirty)
 
 	b := ctrl.NewControllerManagedBy(mgr).
 		WithOptions(controller.Options{
@@ -279,13 +331,28 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&corev1.Namespace{}, nsHandler,
 			builder.WithPredicates(watches.AsPredicate(watches.IgnoreStatusChanges()), predicate2.IgnoreUpdateWhenAnnotation())).
 		// +lint-watches:ignore: Pod (not found in charts, but must be watched to reconcile IstioRevision when a pod references it)
-		Watches(&corev1.Pod{}, podHandler,
-			builder.WithPredicates(watches.AsPredicate(watches.IgnoreStatusChanges()), predicate2.IgnoreUpdateWhenAnnotation())).
+		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(podWatchPredicate())).
 		Watches(&v1.IstioRevisionTag{}, revisionTagHandler).
 		Watches(&v1.IstioCNI{}, istioCniHandler).
 		Watches(&v1.ZTunnel{}, ztunnelHandler).
 		// +lint-watches:ignore: CustomResourceDefinition (prevents `make lint-watches` from bugging us about CRDs)
 		Complete(reconciler.NewStandardReconcilerWithFinalizer[*v1.IstioRevision](r.Client, r.Reconcile, r.Finalize, constants.FinalizerName))
+}
+
+// podWatchPredicate limits pod events to those that can change InUse: a pod starts or stops
+// referencing the revision, or crosses the running/terminal boundary. Create events are
+// admitted because a new pod may start counting; terminal-pod deletions are not because the
+// pod already stopped counting.
+func podWatchPredicate() predicate.Predicate {
+	return predicate.And(
+		watches.AsPredicate(watches.PodReferencesRevision()),
+		predicate.Or(
+			watches.AsPredicate(watches.PodRevisionChanges()),
+			watches.AsPredicate(watches.PodTerminationChanges()),
+		),
+		watches.IgnoreTerminalPodDeletes(),
+		predicate2.IgnoreUpdateWhenAnnotation(),
+	)
 }
 
 func (r *Reconciler) determineStatus(ctx context.Context, rev *v1.IstioRevision, reconcileErr error) (v1.IstioRevisionStatus, error) {
@@ -491,8 +558,6 @@ func (r *Reconciler) determineInUseCondition(ctx context.Context, rev *v1.IstioR
 
 func (r *Reconciler) isRevisionReferenced(ctx context.Context, rev *v1.IstioRevision) (bool, error) {
 	log := logf.FromContext(ctx)
-	nsList := corev1.NamespaceList{}
-	nsMap := map[string]corev1.Namespace{}
 	// if an IstioRevision is referenced by a revisionTag, it's considered as InUse
 	revisionTagList := v1.IstioRevisionTagList{}
 	if err := r.Client.List(ctx, &revisionTagList); err != nil {
@@ -505,19 +570,19 @@ func (r *Reconciler) isRevisionReferenced(ctx context.Context, rev *v1.IstioRevi
 		}
 	}
 
-	if err := r.Client.List(ctx, &nsList); err != nil { // TODO: can we optimize this by specifying a label selector
-		return false, fmt.Errorf("failed to list namespaces: %w", err)
+	nsMap, err := revision.ListNamespacesReferencingRevisions(ctx, r.Client)
+	if err != nil {
+		return false, err
 	}
-	for _, ns := range nsList.Items {
+	for _, ns := range nsMap {
 		if namespaceReferencesRevision(ns, rev) {
 			log.V(2).Info("Revision is referenced by Namespace", "Namespace", ns.Name)
 			return true, nil
 		}
-		nsMap[ns.Name] = ns
 	}
 
 	podList := corev1.PodList{}
-	if err := r.Client.List(ctx, &podList); err != nil { // TODO: can we optimize this by specifying a label selector
+	if err := r.Client.List(ctx, &podList); err != nil {
 		return false, fmt.Errorf("failed to list pods: %w", err)
 	}
 	for _, pod := range podList.Items {
@@ -526,7 +591,11 @@ func (r *Reconciler) isRevisionReferenced(ctx context.Context, rev *v1.IstioRevi
 		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 			continue
 		}
-		if ns, found := nsMap[pod.Namespace]; found && podReferencesRevision(pod, ns, rev) {
+		// nsMap only contains namespaces that carry an injection label. A pod in any other
+		// namespace maps to the zero-value Namespace (no labels), which podReferencesRevision
+		// treats as a namespace that doesn't reference a revision - the correct behavior.
+		ns := nsMap[pod.Namespace]
+		if podReferencesRevision(pod, ns, rev) {
 			log.V(2).Info("Revision is referenced by Pod", "Pod", client.ObjectKeyFromObject(&pod))
 			return true, nil
 		}
@@ -670,4 +739,25 @@ func (r *Reconciler) mapZTunnelToReconcileRequests(ctx context.Context, _ client
 
 func wrapEventHandler(logger logr.Logger, handler handler.EventHandler) handler.EventHandler {
 	return enqueuelogger.WrapIfNecessary(v1.IstioRevisionKind, logger, handler)
+}
+
+// TODO: find a better way to obtain the releases of a revision. This duplicates the rules
+// that IstiodReconciler.Install and Uninstall apply, so every change to which charts a
+// revision manages has to be mirrored here. Getting it wrong is silent: a release this
+// function omits is never probed and its damage waits for the backstop, while one it lists
+// but Install no longer creates reads as permanently missing and makes every reconciliation
+// apply. Options are to have Install report the releases it touched and record them with the
+// apply, or to drive Install, Uninstall and this function from one declarative list.
+func releasesForRevision(operatorNamespace string, rev *v1.IstioRevision) []chartstate.Release {
+	releases := []chartstate.Release{{
+		Namespace: rev.Spec.Namespace,
+		Name:      sharedreconcile.GetReleaseName(rev.Name, constants.IstiodChartName),
+	}}
+	if rev.Name == v1.DefaultRevision {
+		releases = append(releases, chartstate.Release{
+			Namespace: operatorNamespace,
+			Name:      sharedreconcile.GetReleaseName(rev.Name, constants.BaseChartName),
+		})
+	}
+	return releases
 }
