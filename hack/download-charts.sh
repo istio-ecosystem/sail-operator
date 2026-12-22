@@ -214,7 +214,7 @@ function normalizeChartHub() {
 
   find "${CHARTS_DIR}" -name values.yaml -exec sed -i \
     -e "s|hub: ${SOURCE_HUB}|hub: ${MIRROR_HUB}|g" \
-    -e "s|hub: registry.istio.io/release|hub: ${MIRROR_HUB}|g" {} \;
+    -e "s|hub: registry\.istio\.io/release|hub: ${MIRROR_HUB}|g" {} \;
 }
 
 # The alpha/beta releases from istio-release.storage.googleapis.com (or blob.istio.io/istio-release)
