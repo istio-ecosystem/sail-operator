@@ -140,13 +140,24 @@ func deleteAllIstioCRDs(ctx context.Context) {
 		}
 	}
 
+	// CRC nodes run close to their memory limit, so the apiextensions finalizer can
+	// leave these CRDs Terminating past the suite's 3 minute wait. Leave that
+	// finalizer in place so custom resources are deleted with the CRD. A timeout
+	// includes the objects that are still present.
 	Eventually(func(g Gomega) {
 		crds := &apiextensionsv1.CustomResourceDefinitionList{}
 		g.Expect(cl.List(ctx, crds)).To(Succeed())
+		var still []string
 		for _, crd := range crds.Items {
-			g.Expect(names).NotTo(ContainElement(crd.Name), "CRD %s still exists (may still be terminating)", crd.Name)
+			if !slices.Contains(names, crd.Name) {
+				continue
+			}
+			raw, err := yaml.Marshal(crd)
+			g.Expect(err).NotTo(HaveOccurred())
+			still = append(still, string(raw))
 		}
-	}).Should(Succeed())
+		g.Expect(still).To(BeEmpty(), "CRDs still exist (may still be terminating):\n%s", strings.Join(still, "---\n"))
+	}).WithTimeout(6 * time.Minute).Should(Succeed())
 }
 
 // waitForCRDsReady waits until every CRD reported by the library is Established.
