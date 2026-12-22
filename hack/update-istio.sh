@@ -20,13 +20,31 @@ SLEEP_TIME=10
 VERSIONS_YAML_DIR=${VERSIONS_YAML_DIR:-"pkg/istioversion"}
 VERSIONS_YAML_FILE=${VERSIONS_YAML_FILE:-"versions.yaml"}
 VERSIONS_YAML_PATH=${VERSIONS_YAML_DIR}/${VERSIONS_YAML_FILE}
-# The Istio branch this branch tracks: "master" on main, "release-X.Y" on release branches
-UPDATE_BRANCH=${UPDATE_BRANCH:-"master"}
+
+# The Istio branch this branch tracks: "master" on main, "release-X.Y" on release branches.
+# Detect from git when the caller (e.g. plain `make update-istio`) does not export UPDATE_BRANCH.
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+if [[ "${CURRENT_BRANCH}" =~ ^release-[0-9]+\.[0-9]+$ ]]; then
+  DEFAULT_UPDATE_BRANCH="${CURRENT_BRANCH}"
+else
+  DEFAULT_UPDATE_BRANCH="master"
+fi
+UPDATE_BRANCH=${UPDATE_BRANCH:-${DEFAULT_UPDATE_BRANCH}}
 
 SED_CMD="sed"
 if [[ "$(uname)" == "Darwin" ]]; then
   SED_CMD="gsed"
 fi
+
+# True for sail-operator release-X.Y branches (not local suffixes like release-1.31-backport).
+function is_release_branch() {
+    [[ "${1}" =~ ^release-[0-9]+\.[0-9]+$ ]]
+}
+
+# True for Istio pre-releases (alpha/beta/rc), e.g. 1.32.0-alpha.0 or v1.32.0-rc.1.
+function is_prerelease() {
+    [[ "${1}" == *-* ]]
+}
 
 # Print the versions.yaml entry for the given Istio release (e.g. 1.22.5)
 function version_entry() {
@@ -162,11 +180,48 @@ function latest_release() {
     grep -m1 -E "^${1//./\\.}\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$" <<< "${all_releases}" || true
 }
 
-# Add the newest Istio minor at the top of versions.yaml as soon as its first (pre-)release is
-# published. Only main adds minors; release branches are cut from main and inherit theirs.
+# Move a minor's vX.Y-latest alias and its referenced entry to the top of versions.yaml.
+# Used when a pre-release minor graduates to GA so it becomes the operator default.
+function promote_minor_to_top() {
+    local minor="${1}"
+    local alias_name="v${minor}-latest"
+    local ref first
+    ref=$(yq -r ".versions[] | select(.name == \"${alias_name}\") | .ref // \"\"" "${VERSIONS_YAML_PATH}")
+    if [[ -z "${ref}" ]]; then
+        return
+    fi
+    first=$(yq -r '.versions[0].name' "${VERSIONS_YAML_PATH}")
+    if [[ "${first}" == "${alias_name}" ]]; then
+        return
+    fi
+    echo "Promoting ${alias_name} (${ref}) to top of versions.yaml"
+    # shellcheck disable=SC2016
+    yq -i '.versions |= (
+        ([.[] | select(.name == "'"${alias_name}"'" or .name == "'"${ref}"'")]) as $block |
+        ([.[] | select(.name != "'"${alias_name}"'" and .name != "'"${ref}"'")]) as $rest |
+        $block + $rest
+      )' "${VERSIONS_YAML_PATH}"
+}
+
+# Insert alias + version entry immediately before the given anchor name in versions.yaml.
+function insert_versions_before() {
+    local anchor="${1}"
+    local alias_json="${2}"
+    local entry_json="${3}"
+    # shellcheck disable=SC2016
+    yq -i '.versions |= (
+        (.[] | select(.name == "'"${anchor}"'") | key) as $pos |
+        .[:$pos] +
+        ['"${alias_json}"', '"${entry_json}"'] +
+        .[$pos:])' "${VERSIONS_YAML_PATH}"
+}
+
+# Add the newest Istio minor as soon as its first (pre-)release is published.
+# Pre-releases go below the current stable minor so they do not become the operator
+# default or break docs. They are promoted to the top at GA. Only main adds minors.
 function add_new_minor() {
-    local minor version
-    if [[ "${UPDATE_BRANCH}" == release-* ]]; then
+    local minor version anchor alias_json entry_json
+    if is_release_branch "${UPDATE_BRANCH}"; then
         return
     fi
     minor=$(grep -oE '^[0-9]+\.[0-9]+' <<< "${all_releases}" | sort -V | tail -n 1)
@@ -179,7 +234,16 @@ function add_new_minor() {
     fi
 
     echo "Adding new minor version: ${version}"
-    yq -i '.versions = [{"name": "v'"${minor}"'-latest", "ref": "v'"${version}"'"}, '"$(version_entry "${version}")"'] + .versions' "${VERSIONS_YAML_PATH}"
+    alias_json='{"name": "v'"${minor}"'-latest", "ref": "v'"${version}"'"}'
+    entry_json=$(version_entry "${version}")
+    if is_prerelease "${version}"; then
+        # Keep the current stable minor at versions[0]; insert before the next -latest/master.
+        anchor=$(yq -r '[.versions[].name | select(test("-latest$") or . == "master")][1] // "master"' "${VERSIONS_YAML_PATH}")
+        echo "Inserting pre-release minor below current stable (before ${anchor})"
+        insert_versions_before "${anchor}" "${alias_json}" "${entry_json}"
+    else
+        yq -i '.versions = ['"${alias_json}"', '"${entry_json}"'] + .versions' "${VERSIONS_YAML_PATH}"
+    fi
     "${SED_CMD}" -i -E "s|^(MIRROR_ISTIO_MINORS \?= .*)|\1 ${minor}|" Makefile.core.mk
     new_versions+=("${version}")
 }
@@ -199,8 +263,13 @@ function update_stable() {
             add_stable_version "${latest_release}" "${version}"
             update_alias "v${version_array[0]}.${version_array[1]}-latest" "v${latest_release}"
             # pre-releases are only kept until the next release of their minor
-            if [[ "${version}" == *-* ]]; then
+            if is_prerelease "${version}"; then
                 yq -i 'del(.versions[] | select(.name == "v'"${version}"'"))' "${VERSIONS_YAML_PATH}"
+                # Graduating alpha/beta/rc -> GA: move this minor to the top so it
+                # becomes the operator default and docs target.
+                if ! is_prerelease "${latest_release}"; then
+                    promote_minor_to_top "${version_array[0]}.${version_array[1]}"
+                fi
             fi
             new_versions+=("${latest_release}")
         fi

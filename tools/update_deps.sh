@@ -28,9 +28,15 @@ SCRIPTPATH="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 ROOTDIR=$(dirname "${SCRIPTPATH}")
 cd "${ROOTDIR}"
 
+# True for sail-operator release-X.Y branches (not local suffixes like release-1.31-backport
+# or midstream names like release-3.2 that are not Istio release branches).
+function is_release_branch() {
+  [[ "${1}" =~ ^release-[0-9]+\.[0-9]+$ ]]
+}
+
 # A release-X.Y branch tracks Istio's release-X.Y branch, main tracks master
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
-if [[ "${CURRENT_BRANCH}" == release-* ]]; then
+if is_release_branch "${CURRENT_BRANCH}"; then
   DEFAULT_UPDATE_BRANCH="${CURRENT_BRANCH}"
 else
   DEFAULT_UPDATE_BRANCH="master"
@@ -39,7 +45,7 @@ UPDATE_BRANCH=${UPDATE_BRANCH:-${DEFAULT_UPDATE_BRANCH}}
 # Exported so make update-common and make update-istio follow the same Istio branch
 export UPDATE_BRANCH
 # When true, only update to the latest patch version (keeps major.minor version the same)
-if [[ "${UPDATE_BRANCH}" == release-* ]]; then
+if is_release_branch "${UPDATE_BRANCH}"; then
   PIN_MINOR=${PIN_MINOR:-true}
 else
   PIN_MINOR=${PIN_MINOR:-false}
@@ -297,7 +303,7 @@ fi
 # A new release branch starts as a copy of main: pin it to its own Istio minor and to the
 # stable OLM channels, and drop the master dev build. On main, VERSION follows the dev build.
 CURRENT_VERSION=$(getVersionFromMakefile VERSION)
-if [[ "${UPDATE_BRANCH}" == release-* ]]; then
+if is_release_branch "${UPDATE_BRANCH}"; then
   MINOR="${UPDATE_BRANCH#release-}"
   if [[ "${CURRENT_VERSION}" != "${MINOR}".* ]]; then
     "$SED_CMD" -i "s|^VERSION ?= .*|VERSION ?= ${MINOR}.0|" "${ROOTDIR}/Makefile.core.mk"
@@ -335,13 +341,18 @@ else
   make gen
 fi
 
-# When main gets a new Istio minor, add its release branch to the update-deps workflow,
-# which cuts the branch from main on its next run.
+# When main's newest vX.Y-latest points at a GA Istio release, add release-X.Y to the
+# update-deps matrix. The release-branch job cuts the ref once that same GA condition holds;
+# wait until then so the matrix does not reference a branch that does not exist yet.
 if [[ "${UPDATE_BRANCH}" == "master" ]]; then
   NEWEST_MINOR=$(yq '.versions[].name | select(test("^v[0-9]+\\.[0-9]+-latest$"))' "${ROOTDIR}/pkg/istioversion/versions.yaml" \
     | "$SED_CMD" -E 's/^v(.*)-latest$/\1/' | sort -V | tail -n 1)
-  if [[ -n "${NEWEST_MINOR}" ]] && ! grep -q -- "- branch: release-${NEWEST_MINOR}$" .github/workflows/update-deps.yaml; then
+  NEWEST_REF=$(yq -r ".versions[] | select(.name == \"v${NEWEST_MINOR}-latest\") | .ref // \"\"" "${ROOTDIR}/pkg/istioversion/versions.yaml")
+  if [[ -n "${NEWEST_MINOR}" && "${NEWEST_REF}" != *-* ]] \
+      && ! grep -q -- "- branch: release-${NEWEST_MINOR}$" .github/workflows/update-deps.yaml; then
     "$SED_CMD" -i "0,/^\( *\)- branch: release-/s//\1- branch: release-${NEWEST_MINOR}\n\1  env: MIRROR_IMAGES=true\n&/" .github/workflows/update-deps.yaml
     echo "Added release-${NEWEST_MINOR} to update-deps.yaml"
+  elif [[ -n "${NEWEST_MINOR}" && "${NEWEST_REF}" == *-* ]]; then
+    echo "Skipping matrix entry for release-${NEWEST_MINOR}: ${NEWEST_REF} is still a pre-release"
   fi
 fi

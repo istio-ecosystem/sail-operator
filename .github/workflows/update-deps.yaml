@@ -13,6 +13,8 @@ env:
   AUTOMATOR_REPO: sail-operator
 
 jobs:
+  # Independent of update-deps so a missed or failed branch cut does not skip dependency
+  # updates that day. The cut retries on the next scheduled run.
   release-branch:
     runs-on: ubuntu-latest
     permissions:
@@ -21,28 +23,46 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-    # When main gets a new Istio minor (added by the update-deps run on main, which also adds
-    # its release branch to the matrix below), cut release-X.Y from main. The update-deps job
-    # will run against the newly created release branch the next day.
+    # Cut release-X.Y from main only once vX.Y-latest points at a GA (non-pre-release) Istio
+    # version. Cutting at alpha would make release-X.Y the "latest" branch and suppress
+    # z-stream release checklists for the previous minor. update-deps adds the branch to
+    # the matrix at the same GA step. This job creates the ref so the next run can use it.
     - name: Cut release branch for new Istio minor
       run: |
         set -euo pipefail
         repo="${AUTOMATOR_ORG}/${AUTOMATOR_REPO}"
-        minor=$(curl -sSfL "https://raw.githubusercontent.com/${repo}/main/pkg/istioversion/versions.yaml" \
-          | yq '.versions[].name | select(test("^v[0-9]+\\.[0-9]+-latest$"))' \
+        versions_yaml=$(curl -sSfL "https://raw.githubusercontent.com/${repo}/main/pkg/istioversion/versions.yaml")
+        minor=$(yq '.versions[].name | select(test("^v[0-9]+\\.[0-9]+-latest$"))' <<< "${versions_yaml}" \
           | sed -E 's/^v(.*)-latest$/\1/' | sort -V | tail -n 1)
         if [[ -z "${minor}" ]]; then
           echo "no vX.Y-latest alias found in versions.yaml on main" >&2
           exit 1
         fi
+        ref=$(yq -r ".versions[] | select(.name == \"v${minor}-latest\") | .ref // \"\"" <<< "${versions_yaml}")
+        if [[ -z "${ref}" ]]; then
+          echo "v${minor}-latest has no ref" >&2
+          exit 1
+        fi
+        # Pre-release refs look like v1.32.0-alpha.0; defer until GA (e.g. v1.32.0).
+        if [[ "${ref}" == *-* ]]; then
+          echo "v${minor}-latest points at pre-release ${ref}; deferring branch cut until GA"
+          exit 0
+        fi
         branch="release-${minor}"
-        if ! git ls-remote --exit-code --heads "https://github.com/${repo}" "${branch}" >/dev/null; then
+        set +e
+        git ls-remote --exit-code --heads "https://github.com/${repo}" "${branch}" >/dev/null
+        ls_remote_rc=$?
+        set -e
+        # git ls-remote --exit-code: 2 = no match, anything else (e.g. 128) is a real error.
+        if [[ "${ls_remote_rc}" -eq 2 ]]; then
           gh api "repos/${repo}/git/refs" -f ref="refs/heads/${branch}" -f sha="$(gh api "repos/${repo}/commits/main" --jq .sha)"
           gh label create "cherrypick/${branch}" --repo "${repo}" || true
+        elif [[ "${ls_remote_rc}" -ne 0 ]]; then
+          echo "git ls-remote failed with exit code ${ls_remote_rc}" >&2
+          exit "${ls_remote_rc}"
         fi
 
   update-deps:
-    needs: release-branch
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

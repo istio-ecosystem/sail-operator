@@ -72,14 +72,14 @@ After all updates, the script runs `make gen` to regenerate CRDs, manifests, and
 - **Main**: Full update including Istio modules, new Istio versions, tools, and samples. `VERSION` in `Makefile.core.mk` follows the minor of the Istio `master` dev build.
 - **Release branches**: Tools-only updates with versions pinned to the current minor. No new Istio versions are added and Istio Go modules are not updated.
 
-**New release branches:** When the update-deps PR on `main` adds a new Istio minor `X.Y` to `versions.yaml` (see below), it also adds `release-X.Y` to the workflow's matrix. On its next run the workflow cuts `release-X.Y` from `main`, creates the `cherrypick/release-X.Y` label, and the first update-deps PR on the new branch pins it to its release: `VERSION ?= X.Y.0`, `TAG ?= ${VERSION}`, stable OLM channels, and removes the `master` dev build from `versions.yaml`.
+**New release branches:** When the update-deps PR on `main` promotes a new Istio minor `X.Y` to GA in `versions.yaml` (see below), it also adds `release-X.Y` to the workflow's matrix. The workflow cuts `release-X.Y` from `main` only once `vX.Y-latest` points at a non-pre-release (cutting at alpha would make that branch "latest" and skip z-stream checklists for the previous minor). The first update-deps PR on the new branch pins it to its release: `VERSION ?= X.Y.0`, `TAG ?= ${VERSION}`, stable OLM channels, and removes the `master` dev build from `versions.yaml`.
 
 ### 2. Update Istio Versions
 
 Called by the update-deps workflow (not a standalone workflow), this script performs three types of Istio version tracking:
 
-- **New minor:** Once Istio publishes the first (pre-)release of a minor that `versions.yaml` doesn't have yet, it is added at the top together with its `vX.Y-latest` alias and appended to `MIRROR_ISTIO_MINORS`. Only main adds new minors; release branches are cut from main and inherit theirs.
-- **Releases:** Queries the GitHub releases API for `istio/istio`, compares against versions in `versions.yaml`, and adds new releases when found. Updates the `vX.Y-latest` alias to point to the newest one. A pre-release (e.g. `1.32.0-rc.1`) is replaced by the next release of its minor.
+- **New minor:** Once Istio publishes the first (pre-)release of a minor that `versions.yaml` doesn't have yet, it is added with its `vX.Y-latest` alias and appended to `MIRROR_ISTIO_MINORS`. Pre-releases are inserted *below* the current stable minor so they do not become the operator default or break docs. The minor is promoted to the top at GA. Only main adds new minors; release branches are cut from main and inherit theirs.
+- **Releases:** Queries the GitHub releases API for `istio/istio`, compares against versions in `versions.yaml`, and adds new releases when found. Updates the `vX.Y-latest` alias to point to the newest one. A pre-release (e.g. `1.32.0-rc.1`) is replaced by the next release of its minor, and graduating to GA moves that minor to the top of `versions.yaml`.
 - **Pre-release (dev) builds:** Checks the upstream branch for new commits, waits for build artifacts to appear on GCS (`istio-build/dev/`), and updates the dev version entry with the new commit hash, version string, and chart URLs. Updates the `master` alias accordingly.
 
 ### 3. Update EOL Versions
