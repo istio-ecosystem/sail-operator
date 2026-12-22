@@ -28,8 +28,8 @@ jobs:
     # this is a workaround for a permissions issue when using the istio build container
     - run: git config --system --add safe.directory /__w/sail-operator/sail-operator
 
-    # Istio stopped publishing to registry.istio.io as of 1.31 so those component
-    # images are mirrored to quay.io/sail-dev.
+    # Istio only publishes its component images to Docker Hub, and registry.istio.io/release
+    # was shut down on 2026-12-16, so those images are mirrored to quay.io/sail-dev.
     # update_deps.sh copies them with crane when MIRROR_IMAGES=true (see the main
     # automator step below), which needs push credentials for that repository.
     - name: Log in to quay.io

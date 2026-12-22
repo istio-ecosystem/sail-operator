@@ -200,38 +200,28 @@ EOF
   fi
 }
 
-# Upstream is inconsistent about which registry it defaults to: charts up to 1.29.x
-# ship docker.io/istio, while newer ones ship registry.istio.io/release. Both hosted
-# the same official images and they were an exact match, but as of 1.31 upstream only
-# publishes to Docker Hub, which we can't pull from at runtime. So this function pins
-# the hub to UPSTREAM_HUB for the older releases and to MIRROR_HUB (populated by
-# hack/mirror-istio-images.sh) for 1.31 and newer, regardless of what the chart shipped.
+# Upstream is inconsistent about which registry it defaults to: charts ship either
+# docker.io/istio or registry.istio.io/release. Both hosted the same official images
+# and they were an exact match, but registry.istio.io/release was shut down on
+# 2026-12-16 and upstream now only publishes to Docker Hub, which we can't pull from at
+# runtime. So this function pins the hub to MIRROR_HUB (populated by
+# hack/mirror-istio-images.sh), regardless of what the chart shipped.
 # This runs after replaceChartsNSForAlphaRelease, so charts that still point at
 # registry.istio.io/testing (dev builds) are left alone, since those images are
 # published there and nowhere else.
 function normalizeChartHub() {
-  local hub="${UPSTREAM_HUB}"
-  if usesMirror "${ISTIO_VERSION}"; then
-    hub="${MIRROR_HUB}"
-  fi
+  echo "setting hub to ${MIRROR_HUB} in all charts"
 
-  echo "setting hub to ${hub} in all charts"
-
-  local sed_args=() known_hub
-  for known_hub in "${SOURCE_HUB}" "${UPSTREAM_HUB}" "${MIRROR_HUB}"; do
-    if [ "${known_hub}" == "${hub}" ]; then
-      continue
-    fi
-    sed_args+=(-e "s|hub: ${known_hub}|hub: ${hub}|g")
-  done
-
-  find "${CHARTS_DIR}" -name values.yaml -exec sed -i "${sed_args[@]}" {} \;
+  find "${CHARTS_DIR}" -name values.yaml -exec sed -i \
+    -e "s|hub: ${SOURCE_HUB}|hub: ${MIRROR_HUB}|g" \
+    -e "s|hub: registry\.istio\.io/release|hub: ${MIRROR_HUB}|g" {} \;
 }
 
 # The alpha/beta releases from istio-release.storage.googleapis.com (or blob.istio.io/istio-release)
-# may specify registry.istio.io/testing in their charts, but the images are actually published
-# to registry.istio.io/release. This function replaces /testing/ with /release/ only for
-# official releases from istio-release.storage.googleapis.com or blob.istio.io/istio-release.
+# may specify registry.istio.io/testing in their charts, but their images are official releases,
+# published to Docker Hub and mirrored to MIRROR_HUB like any other release. This function
+# replaces registry.istio.io/testing with MIRROR_HUB only for official releases from
+# istio-release.storage.googleapis.com or blob.istio.io/istio-release.
 # Dev builds from istio-build/dev/ should keep /testing/ as their images are published there.
 function replaceChartsNSForAlphaRelease() {
   local is_official_release=false
@@ -245,8 +235,8 @@ function replaceChartsNSForAlphaRelease() {
   fi
 
   if [ "$is_official_release" = true ]; then
-    echo "replacing registry.istio.io/testing with registry.istio.io/release for official release charts"
-    find "${CHARTS_DIR}" -name values.yaml -exec sed -i 's/registry\.istio\.io\/testing/registry.istio.io\/release/g' {} \;
+    echo "replacing registry.istio.io/testing with ${MIRROR_HUB} for official release charts"
+    find "${CHARTS_DIR}" -name values.yaml -exec sed -i "s|hub: registry\.istio\.io/testing|hub: ${MIRROR_HUB}|g" {} \;
   else
     echo "skipping registry replacement for dev/testing builds"
   fi
