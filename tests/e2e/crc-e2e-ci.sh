@@ -27,6 +27,25 @@ artifacts_root="${ARTIFACTS_ROOT:-${workspace}/artifacts}"
 
 mkdir -p "${artifacts_root}"
 
+# registry.istio.io can return HTTP 522. docker run then exits 125 and the CRC
+# job ends before any test starts. Pull the build image here and retry that.
+pull_build_image() {
+  local attempt delay
+  for attempt in 1 2 3 4 5; do
+    echo "Pulling ${build_image} (attempt ${attempt}/5)"
+    if docker pull "${build_image}"; then
+      return 0
+    fi
+    if [[ "${attempt}" -eq 5 ]]; then
+      echo "Failed to pull ${build_image} after ${attempt} attempts" >&2
+      return 1
+    fi
+    delay=$((attempt * 15))
+    echo "Pull of ${build_image} failed; retrying in ${delay}s" >&2
+    sleep "${delay}"
+  done
+}
+
 run_e2e() {
   local name="$1"
   local filter="$2"
@@ -39,6 +58,7 @@ run_e2e() {
 
   set +e
   docker run --rm \
+    --pull never \
     --network=host \
     --privileged \
     -v "${workspace}":/work \
@@ -140,6 +160,8 @@ skip_cleanup=false
 if [[ "${tier}" == "standard" || "${tier}" == "extended" ]]; then
   skip_cleanup=true
 fi
+
+pull_build_image
 
 run_e2e smoke "${filter_smoke}" false "${skip_cleanup}" "${artifacts_root}/smoke" || exit 1
 
