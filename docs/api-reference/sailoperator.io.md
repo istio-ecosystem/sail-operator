@@ -598,7 +598,6 @@ _Appears in:_
 | `agentgateway` _[Agentgateway](#agentgateway)_ | Specifies how proxies are configured within Istio. |  |  |
 | `enableReaderRBAC` _boolean_ | If true, install istio-reader service account and associated cluster role/binding, which are used for multicluster remote-secret workflows. |  |  |
 | `readerServiceAccount` _[ReaderServiceAccount](#readerserviceaccount)_ | Optionally specify a custom service account to bind to the istio-reader ClusterRole. When set, the default istio-reader-service-account is not created. |  |  |
-| `enableValuesConfigMap` _boolean_ | If true (the default), render the `values` ConfigMap containing the final Helm values used to render the chart. The ConfigMap is for debugging and external tooling only; disabling it has no effect on istiod. |  |  |
 
 
 #### GlobalLoggingConfig
@@ -1241,11 +1240,10 @@ _Appears in:_
 | `pathNormalization` _[MeshConfigProxyPathNormalization](#meshconfigproxypathnormalization)_ | ProxyPathNormalization configures how URL paths in incoming and outgoing HTTP requests are normalized by the sidecars and gateways. The normalized paths will be used in all aspects through the requests' lifetime on the sidecars and gateways, which includes routing decisions in outbound direction (client proxy), authorization policy match and enforcement in inbound direction (server proxy), and the URL path proxied to the upstream service. If not set, the NormalizationType.DEFAULT configuration will be used. |  |  |
 | `defaultHttpRetryPolicy` _[HTTPRetry](#httpretry)_ | Configure the default HTTP retry policy. The default number of retry attempts is set at 2 for these errors:   "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes". Setting the number of attempts to 0 disables retry policy globally. This setting can be overridden on a per-host basis using the Virtual Service API. All settings in the retry policy except `perTryTimeout` can currently be configured globally via this field. |  |  |
 | `defaultInboundHttpRetryPolicy` _[HTTPRetry](#httpretry)_ | Configure the default retry policy for inbound routes on sidecars.  By default, a sidecar retries requests that were reset before they reached the application, using Envoy's `reset-before-request` condition with 2 attempts. Because such a request never reached the application, retrying it is safe even for non-idempotent methods. This shields clients from races where the application closes an idle connection while a request is in flight.  Setting the number of attempts to 0 disables the inbound retry policy mesh-wide, for example `defaultInboundHttpRetryPolicy: \{\}`.  Only `attempts`, `retryOn` and `backoff` apply here. `perTryTimeout`, `retryRemoteLocalities` and `retryIgnorePreviousHosts` are ignored, since an inbound route always targets the single local application cluster.  The inbound retry policy is never applied to ports declared as gRPC, where `reset-before-request` does not work well for streaming services.  Note this is distinct from `defaultHttpRetryPolicy`, which applies to outbound traffic to other services. Configuring one does not affect the other. |  |  |
-| `meshMTLS` _[MeshConfigTLSConfig](#meshconfigtlsconfig)_ | The below configuration parameters can be used to specify TLSConfig for mesh traffic. For example, a user could enable min TLS version for ISTIO_MUTUAL traffic and specify a curve for non ISTIO_MUTUAL traffic like below: ```yaml meshConfig:   meshMTLS:     minProtocolVersion: TLSV1_3   tlsDefaults:     Note: applicable only for non ISTIO_MUTUAL scenarios     ecdhCurves:       - P-256       - P-512 ``` Configuration of mTLS for traffic between workloads with ISTIO_MUTUAL TLS traffic.  Note: Mesh mTLS does not respect ECDH curves or signature algorithms. |  |  |
+| `meshMTLS` _[MeshConfigTLSConfig](#meshconfigtlsconfig)_ | The below configuration parameters can be used to specify TLSConfig for mesh traffic. For example, a user could enable min TLS version for ISTIO_MUTUAL traffic and specify a curve for non ISTIO_MUTUAL traffic like below: ```yaml meshConfig:   meshMTLS:     minProtocolVersion: TLSV1_3   tlsDefaults:     Note: applicable only for non ISTIO_MUTUAL scenarios     ecdhCurves:       - P-256       - P-512 ``` Configuration of mTLS for traffic between workloads with ISTIO_MUTUAL TLS traffic.  Note: Mesh mTLS does not respect ECDH curves. |  |  |
 | `tlsDefaults` _[MeshConfigTLSConfig](#meshconfigtlsconfig)_ | Configuration of TLS for all traffic except for ISTIO_MUTUAL mode. For ISTIO_MUTUAL TLS settings, use meshMTLS configuration. |  |  |
 | `defaultTrafficPolicy` _[MeshConfigDefaultTrafficPolicy](#meshconfigdefaulttrafficpolicy)_ | The default traffic policy applied to outbound clusters in the mesh, providing a baseline that DestinationRules inherit and override per block. Without this, a DestinationRule that sets `connectionPool` or `outlierDetection` has no mesh-level baseline, and unset blocks fall back to Istio's built-in defaults. |  |  |
 | `serviceEntryVisibility` _[ServiceEntryVisibility](#serviceentryvisibility)_ | ServiceEntryVisibility lets a mesh administrator control the visibility of ServiceEntry resources mesh-wide, without relying on external admission validation. When unset, ServiceEntry behaves as it does today (public visibility, cluster-wide; ambient ignores `exportTo`). |  |  |
-| `certSignerNamespaceMap` _object (keys:string, values:string)_ | Maps workload namespace to the Kubernetes CSR signer suffix authorized for that namespace when Istiod acts as a registration authority (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value. If the map is non-empty, a CreateCertificate request for a non-default signer (i.e. `ISTIO_META_CERT_SIGNER` is set) is rejected with `PermissionDenied` unless the namespace of every identity in the CSR is present in the map and mapped to the requested signer. Requests that do not set a signer use the default signer and are always allowed, so namespaces that are not present in the map are restricted to the default signer. A mapped namespace may still use the default signer: the map restricts which non-default signer a namespace may request, it does not lock a namespace to its mapped signer. The default signer remains available to all namespaces. Only the namespace of the SPIFFE identity is matched; the trust domain is ignored, so the same entry applies to that namespace in every trust domain. If the map is empty, no signer authorization is enforced (default, backward-compatible behavior). |  |  |
 
 
 #### MeshConfigAccessLogEncoding
@@ -2131,7 +2129,6 @@ _Appears in:_
 | `minProtocolVersion` _[MeshConfigTLSConfigTLSProtocol](#meshconfigtlsconfigtlsprotocol)_ | Optional: the minimum TLS protocol version. The default minimum TLS version will be TLS 1.2. As servers may not be Envoy and be set to TLS 1.2 (e.g., workloads using mTLS without sidecars), the minimum TLS version for clients may also be TLS 1.2. In the current Istio implementation, the maximum TLS protocol version is TLS 1.3. |  | Enum: [TLS_AUTO TLSV1_2 TLSV1_3]   |
 | `ecdhCurves` _string array_ | Optional: If specified, the TLS connection will only support the specified ECDH curves for the DH key exchange. If not specified, the default curves enforced by Envoy will be used. For details about the default curves, refer to [Ecdh Curves](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto). |  |  |
 | `cipherSuites` _string array_ | Optional: If specified, the TLS connection will only support the specified cipher list when negotiating TLS 1.0-1.2. If not specified, the following cipher suites will be used: ``` ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-AES128-GCM-SHA256 AES256-GCM-SHA384 AES128-GCM-SHA256 ``` |  |  |
-| `signatureAlgorithms` _string array_ | Optional: If specified, the TLS connection will only support the specified signature algorithms, in order of preference. This list replaces the default list, so it must contain every algorithm needed. If not specified, the default signature algorithms enforced by Envoy will be used. For the default and supported values, refer to [Signature Algorithms](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto#envoy-v3-api-field-extensions-transport-sockets-tls-v3-tlsparameters-signature-algorithms). |  |  |
 
 
 #### MeshConfigTLSConfigTLSProtocol
@@ -2444,10 +2441,6 @@ _Appears in:_
 | `deploymentAnnotations` _object (keys:string, values:string)_ | Annotations for the istiod deployment. |  |  |
 | `sidecarInjectorWebhookAnnotations` _object (keys:string, values:string)_ | Annotations for the sidecar injector webhook. |  |  |
 | `trustedZtunnelName` _string_ | The name of the ztunnel that istiod should trust for mTLS. |  |  |
-| `minReadySeconds` _integer_ | Minimum number of seconds a newly created Pilot pod must be ready, without any of its containers crashing, for it to be considered available (see `minReadySeconds` here: https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/#DeploymentSpec). Defaults to 0 (the pod is considered available as soon as it is ready). |  |  |
-| `trafficDistribution` _string_ | Traffic distribution preference for the istiod service. See https://kubernetes.io/docs/reference/networking/virtual-ips/#traffic-distribution |  |  |
-| `terminationMessagePolicy` _string_ | The terminationMessagePolicy of the discovery container. |  |  |
-| `resourceGroup` _[ResourceGroup](#resourcegroup)_ | Selects which resources this release renders, so one istiod revision can be installed as one `shared` release plus several `workload` releases, for example one per zone. |  | Enum: [default shared workload]   |
 
 
 
@@ -2474,7 +2467,10 @@ _Appears in:_
 
 
 
-Configuration for the istiod PodDisruptionBudget.
+PodDisruptionBudgetConfig configures the istiod PodDisruptionBudget.
+Upstream Istio 1.32.0 still models PilotConfig.pdb as google.protobuf.Struct;
+this concrete type is used by the API transformer so the field is typed in
+the Sail CRD schema (see hack/api_transformer/transform.yaml).
 
 
 
@@ -2566,7 +2562,6 @@ _Appears in:_
 | `readinessInitialDelaySeconds` _integer_ | Sets the initial delay for readiness probes in seconds. |  |  |
 | `readinessPeriodSeconds` _integer_ | Sets the interval between readiness probes in seconds. |  |  |
 | `readinessFailureThreshold` _integer_ | Sets the number of successive failed probes before indicating readiness failure. |  |  |
-| `readinessTimeoutSeconds` _integer_ | Sets the timeout for readiness probes in seconds. |  |  |
 | `seccompProfile` _[SeccompProfile](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.25/#seccompprofile-v1-core)_ | Configures the seccomp profile for the istio-validation and istio-proxy containers.  See: https://kubernetes.io/docs/tutorials/security/seccomp/ |  |  |
 | `startupProbe` _[StartupProbe](#startupprobe)_ | Configures the startup probe for the istio-proxy container. |  |  |
 | `statusPort` _integer_ | Default port used for the Pilot agent's health checks. |  |  |
@@ -2577,7 +2572,6 @@ _Appears in:_
 | `holdApplicationUntilProxyStarts` _boolean_ | Controls if sidecar is injected at the front of the container list and blocks the start of the other containers until the proxy is ready  Deprecated: replaced by ProxyConfig setting which allows per-pod configuration of this behavior.  Deprecated: Marked as deprecated in pkg/apis/values_types.proto. |  |  |
 | `includeInboundPorts` _string_ | A comma separated list of inbound ports for which traffic is to be redirected to Envoy. The wildcard character '*' can be used to configure redirection for all ports. |  |  |
 | `includeOutboundPorts` _string_ | A comma separated list of outbound ports for which traffic is to be redirected to Envoy, regardless of the destination IP. |  |  |
-| `variant` _string_ | The variant of the proxy container image to use. Options are "debug" or "distroless". Unset will use global.variant. |  |  |
 
 
 #### ProxyConfigConnectionSettings
@@ -2972,25 +2966,6 @@ _Appears in:_
 | Field | Description |
 | --- | --- |
 | `SERVICE_REGISTRY` | Set to only receive service entries that are generated by the platform. These auto generated service entries are combination of services and endpoints that are generated by a specific platform e.g. k8  |
-
-
-#### ResourceGroup
-
-_Underlying type:_ _string_
-
-Selects which resources a release of the istiod or gateway chart renders.
-
-_Validation:_
-- Enum: [default shared workload]
-
-_Appears in:_
-- [PilotConfig](#pilotconfig)
-
-| Field | Description |
-| --- | --- |
-| `default` | Render every resource, as a single release does.  |
-| `shared` | Render everything except the Deployment and HorizontalPodAutoscaler. The Service and PodDisruptionBudget select the pods of every `workload` release of the same revision.  |
-| `workload` | Render only the Deployment and HorizontalPodAutoscaler, named after the release. The Deployment selector adds `app.kubernetes.io/instance: <release>`, so each HorizontalPodAutoscaler only counts the pods of its own release.  |
 
 
 #### ResourceQuotas
@@ -3636,7 +3611,6 @@ _Appears in:_
 | `compatibilityVersion` _string_ | Specifies the compatibility version to use. When this is set, the control plane will be configured with the same defaults as the specified version. |  |  |
 | `experimental` _[RawMessage](#rawmessage)_ | Specifies experimental helm fields that could be removed or changed in the future |  | Schemaless: \{\}   |
 | `gatewayClasses` _[RawMessage](#rawmessage)_ | Configuration for Gateway Classes |  | Schemaless: \{\}   |
-| `platform` _string_ | Specifies the platform the charts are installed on, selecting a platform profile. See manifests/helm-profiles/platform-*.yaml for the supported platforms. |  |  |
 
 
 #### WaypointConfig
