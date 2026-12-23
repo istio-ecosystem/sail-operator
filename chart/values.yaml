@@ -34,10 +34,6 @@ deployment:
     images.v1_31_0.istiod: quay.io/sail-dev/pilot:1.31.0
     images.v1_31_0.proxy: quay.io/sail-dev/proxyv2:1.31.0
     images.v1_31_0.cni: quay.io/sail-dev/install-cni:1.31.0
-    images.v1_33_0-alpha_ef1fd479.ztunnel: registry.istio.io/testing/ztunnel:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
-    images.v1_33_0-alpha_ef1fd479.istiod: registry.istio.io/testing/pilot:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
-    images.v1_33_0-alpha_ef1fd479.proxy: registry.istio.io/testing/proxyv2:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
-    images.v1_33_0-alpha_ef1fd479.cni: registry.istio.io/testing/install-cni:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
 revisionHistoryLimit: 10
 service:
   port: 8443
@@ -63,8 +59,6 @@ csv:
     - v1.31.2
     - v1.31.1
     - v1.31.0
-    - master
-    - v1.33.0-alpha.ef1fd479
 
     [See this page](https://github.com/istio-ecosystem/sail-operator/blob/main/bundle/README.md) for instructions on how to use it.
   support: Community based
@@ -92,7 +86,7 @@ csv:
     features.operators.openshift.io/cnf: "false"
     features.operators.openshift.io/cni: "true"
     features.operators.openshift.io/csi: "false"
-image: quay.io/sail-dev/sail-operator:1.32-latest
+image: quay.io/sail-dev/sail-operator:1.32.0
 # We're commenting out the imagePullPolicy to use k8s defaults
 # imagePullPolicy: Always
 operator:

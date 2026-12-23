@@ -32,13 +32,10 @@ set -x
 ####################################################################
 
 # DEFAULT_KIND_IMAGE is used to set the Kubernetes version for KinD unless overridden in params to setup_kind_cluster(s)
-DEFAULT_KIND_IMAGE="docker.io/kindest/node:v1.37.0"
+DEFAULT_KIND_IMAGE="registry.istio.io/testing/kind-node:v1.36.0"
 
 # the default kind cluster should be ipv4 if not otherwise specified
 KIND_IP_FAMILY="${KIND_IP_FAMILY:-ipv4}"
-
-# KIND_KUBE_PROXY_MODE selects the kube-proxy mode (iptables, nftables or ipvs). If unset, KinD's default is used.
-KIND_KUBE_PROXY_MODE="${KIND_KUBE_PROXY_MODE:-}"
 
 # COMMON_SCRIPTS contains the directory this file is in.
 COMMON_SCRIPTS=$(dirname "${BASH_SOURCE:-$0}")
@@ -188,11 +185,8 @@ function setup_kind_cluster() {
   fi
 
   # Create KinD cluster
-  local KIND_CONFIG_PATCH=".networking.disableDefaultCNI = ${KIND_DISABLE_CNI} | .networking.ipFamily = \"${KIND_IP_FAMILY}\""
-  if [[ -n "${KIND_KUBE_PROXY_MODE}" ]]; then
-    KIND_CONFIG_PATCH+=" | .networking.kubeProxyMode = \"${KIND_KUBE_PROXY_MODE}\""
-  fi
-  if ! (yq eval "${CONFIG}" --expression "${KIND_CONFIG_PATCH}" | \
+  if ! (yq eval "${CONFIG}" --expression ".networking.disableDefaultCNI = ${KIND_DISABLE_CNI}" \
+    --expression ".networking.ipFamily = \"${KIND_IP_FAMILY}\"" | \
     kind create cluster --name="${NAME}" -v4 --retain --image "${IMAGE}" ${KIND_WAIT_FLAG:+"$KIND_WAIT_FLAG"} --config -); then
     echo "Could not setup KinD environment. Something wrong with KinD setup. Exporting logs."
     return 9
@@ -313,8 +307,8 @@ EOF
 
     CLUSTER_KUBECONFIG="${KUBECONFIG_DIR}/${CLUSTER_NAME}"
 
-    # Create the clusters. Retry to handle port-allocation races when creating clusters in parallel.
-    KUBECONFIG="${CLUSTER_KUBECONFIG}" setup_kind_cluster_retry "${CLUSTER_NAME}" "${IMAGE}" "${CLUSTER_YAML}" "true" "false"
+    # Create the clusters.
+    KUBECONFIG="${CLUSTER_KUBECONFIG}" setup_kind_cluster "${CLUSTER_NAME}" "${IMAGE}" "${CLUSTER_YAML}" "true" "false"
 
     # Kind currently supports getting a kubeconfig for internal or external usage. To simplify our tests,
     # its much simpler if we have a single kubeconfig that can be used internally and externally.
