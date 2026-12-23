@@ -1739,7 +1739,7 @@ spec:
                 default: v1.31.6
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.b3a7df8f.
+                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.ef1fd479.
                 enum:
                 - v1.31-latest
                 - v1.31.6
@@ -1833,7 +1833,7 @@ spec:
                 - v1.22.5
                 - v1.21.6
                 - master
-                - v1.33.0-alpha.b3a7df8f
+                - v1.33.0-alpha.ef1fd479
                 type: string
             required:
             - namespace

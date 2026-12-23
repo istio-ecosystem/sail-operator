@@ -513,7 +513,10 @@ type GlobalConfig struct {
 	EnableReaderRBAC *bool `json:"enableReaderRBAC,omitempty"`
 	// Optionally specify a custom service account to bind to the istio-reader ClusterRole.
 	// When set, the default istio-reader-service-account is not created.
-	ReaderServiceAccount *ReaderServiceAccount `json:"readerServiceAccount,omitempty"` // The next available key is 80
+	ReaderServiceAccount *ReaderServiceAccount `json:"readerServiceAccount,omitempty"`
+	// If true (the default), render the `values` ConfigMap containing the final Helm values used to render the chart.
+	// The ConfigMap is for debugging and external tooling only; disabling it has no effect on istiod.
+	EnableValuesConfigMap *bool `json:"enableValuesConfigMap,omitempty"` // The next available key is 81
 
 }
 
@@ -1315,7 +1318,7 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\x14istio_ingressgateway\x18\x04 \x01(\v2-.istio.operator.v1alpha1.IngressGatewayConfigR\x14istio-ingressgateway\x12@\n" +
 	"\x0fsecurityContext\x18\n" +
 	" \x01(\v2\x16.google.protobuf.ValueR\x0fsecurityContext\x12>\n" +
-	"\x0eseccompProfile\x18\f \x01(\v2\x16.google.protobuf.ValueR\x0eseccompProfile\"\x9c\x16\n" +
+	"\x0eseccompProfile\x18\f \x01(\v2\x16.google.protobuf.ValueR\x0eseccompProfile\"\xee\x16\n" +
 	"\fGlobalConfig\x12;\n" +
 	"\x04arch\x18\x01 \x01(\v2#.istio.operator.v1alpha1.ArchConfigB\x02\x18\x01R\x04arch\x12 \n" +
 	"\vcertSigners\x18D \x03(\tR\vcertSigners\x12F\n" +
@@ -1369,7 +1372,8 @@ const filePkgApisValuesTypesProtoRawDesc = "" +
 	"\rresourceScope\x18L \x01(\x0e2&.istio.operator.v1alpha1.ResourceScopeR\rresourceScope\x12I\n" +
 	"\fagentgateway\x18M \x01(\v2%.istio.operator.v1alpha1.AgentgatewayR\fagentgateway\x12F\n" +
 	"\x10enableReaderRBAC\x18N \x01(\v2\x1a.google.protobuf.BoolValueR\x10enableReaderRBAC\x12a\n" +
-	"\x14readerServiceAccount\x18O \x01(\v2-.istio.operator.v1alpha1.ReaderServiceAccountR\x14readerServiceAccount\"$\n" +
+	"\x14readerServiceAccount\x18O \x01(\v2-.istio.operator.v1alpha1.ReaderServiceAccountR\x14readerServiceAccount\x12P\n" +
+	"\x15enableValuesConfigMap\x18P \x01(\v2\x1a.google.protobuf.BoolValueR\x15enableValuesConfigMap\"$\n" +
 	"\fAgentgateway\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\tR\x05image\"H\n" +
 	"\x14ReaderServiceAccount\x12\x12\n" +
@@ -5934,7 +5938,11 @@ type ZoneAwareLoadBalancerSetting struct {
 
 // Settings common to both HTTP and TCP upstream connections.
 type ConnectionPoolSettingsTCPSettings struct {
-	// Maximum number of HTTP1 /TCP connections to a destination host. Default 2^32-1.
+	// Maximum number of TCP connections to a destination host, including connections used for
+	// HTTP/1.1 and HTTP/2. Default 2^32-1.
+	// This is a circuit breaker limit, which can be exceeded in some circumstances.
+	// See [Envoy circuit breaking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking#arch-overview-circuit-break-cluster-maximum-connections)
+	// for details.
 	MaxConnections *int32 `json:"maxConnections,omitempty"`
 	// TCP connection timeout. format:
 	// 1h/1m/1s/1ms. MUST be >=1ms. Default is 10s.

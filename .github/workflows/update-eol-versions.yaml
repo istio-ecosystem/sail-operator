@@ -17,7 +17,7 @@ jobs:
   update-eol-versions:
     runs-on: ubuntu-latest
     container:
-      image: registry.istio.io/testing/build-tools:master-0eb075252e41929398de2248541496a173b79087
+      image: registry.istio.io/testing/build-tools:master-cb921ef838902a154b721a31c65c98b2d5d09bdf
       options: --entrypoint ''
 
     steps:
