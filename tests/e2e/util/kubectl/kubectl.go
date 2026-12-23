@@ -197,6 +197,18 @@ func (k Kubectl) DeleteIgnoreNotFound(kind, name string) error {
 	return nil
 }
 
+// DeleteIgnoreNotFoundNoWait issues a delete without waiting for finalizers/garbage collection.
+// Prefer this when a bounded Eventually poll will wait for disappearance, so a stuck finalizer
+// cannot block the kubectl process beyond the test timeout.
+func (k Kubectl) DeleteIgnoreNotFoundNoWait(kind, name string) error {
+	cmd := k.build(" delete " + kind + " " + name + " --ignore-not-found=true --wait=false")
+	_, err := k.executeCommand(cmd)
+	if err != nil {
+		return fmt.Errorf("error deleting resource: %w", err)
+	}
+	return nil
+}
+
 // Patch patches a resource
 func (k Kubectl) Patch(kind, name, patchType, patch string) error {
 	cmd := k.build(fmt.Sprintf(" patch %s %s --type=%s -p=%q", kind, name, patchType, patch))

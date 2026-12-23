@@ -370,11 +370,13 @@ func createResource(k kubectl.Kubectl, kind, baseYAML string, specs ...string) {
 		// delete and recreate with the YAML this caller requested.
 		name, nameErr := resourceNameFromYAML(docYAML)
 		Expect(nameErr).NotTo(HaveOccurred(), withClusterName(fmt.Sprintf("%s name parse failed:", kind), k))
+		resourceKind := kubectlResourceKind(kind)
 		Log(fmt.Sprintf("%s %q already exists; recreating to ensure the requested spec", kind, name))
-		Expect(k.DeleteIgnoreNotFound(kubectlResourceKind(kind), name)).To(Succeed(),
+		// Non-waiting delete so stuck finalizers cannot hang kubectl beyond Eventually below.
+		Expect(k.DeleteIgnoreNotFoundNoWait(resourceKind, name)).To(Succeed(),
 			withClusterName(fmt.Sprintf("%s delete of pre-existing resource failed:", kind), k))
 		Eventually(func() error {
-			_, err := k.GetYAML(kubectlResourceKind(kind), name)
+			_, err := k.GetYAML(resourceKind, name)
 			if err != nil && strings.Contains(strings.ToLower(err.Error()), "not found") {
 				return nil
 			}
@@ -383,7 +385,11 @@ func createResource(k kubectl.Kubectl, kind, baseYAML string, specs ...string) {
 			}
 			return err
 		}).Should(Succeed(), withClusterName(fmt.Sprintf("%s wait for deletion failed:", kind), k))
-		createErr = k.CreateFromString(docYAML)
+		Eventually(func() error {
+			return k.CreateFromString(docYAML)
+		}).Should(Succeed(), withClusterName(fmt.Sprintf("%s recreation failed:", kind), k))
+		Success(withClusterName(fmt.Sprintf("%s created", kind), k))
+		return
 	}
 	Expect(createErr).To(Succeed(), withClusterName(fmt.Sprintf("%s creation failed:", kind), k))
 	Success(withClusterName(fmt.Sprintf("%s created", kind), k))
