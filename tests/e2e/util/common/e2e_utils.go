@@ -353,8 +353,77 @@ func createResource(k kubectl.Kubectl, kind, baseYAML string, specs ...string) {
 	}
 
 	Log(fmt.Sprintf("%s YAML:", kind), Indent(docYAML))
-	Expect(k.CreateFromString(docYAML)).To(Succeed(), withClusterName(fmt.Sprintf("%s creation failed:", kind), k))
+	createErr := k.CreateFromString(docYAML)
+	if createErr != nil && isClusterScopedSingleton(kind) && isAlreadyExistsError(createErr) {
+		// IstioCNI and ZTunnel are cluster-scoped singletons named "default". An earlier
+		// suite (or an earlier Ordered spec in the same package) may have left one behind;
+		// ignoring AlreadyExists would keep the wrong spec (e.g. ambient profile), so
+		// delete and recreate with the YAML this caller requested.
+		name, nameErr := resourceNameFromYAML(docYAML)
+		Expect(nameErr).NotTo(HaveOccurred(), withClusterName(fmt.Sprintf("%s name parse failed:", kind), k))
+		resourceKind := kubectlResourceKind(kind)
+		Log(fmt.Sprintf("%s %q already exists; recreating to ensure the requested spec", kind, name))
+		// Non-waiting delete so stuck finalizers cannot hang kubectl beyond Eventually below.
+		Expect(k.DeleteIgnoreNotFoundNoWait(resourceKind, name)).To(Succeed(),
+			withClusterName(fmt.Sprintf("%s delete of pre-existing resource failed:", kind), k))
+		Eventually(func() error {
+			_, err := k.GetYAML(resourceKind, name)
+			if err != nil && strings.Contains(strings.ToLower(err.Error()), "not found") {
+				return nil
+			}
+			if err == nil {
+				return fmt.Errorf("%s %q still exists", kind, name)
+			}
+			return err
+		}).Should(Succeed(), withClusterName(fmt.Sprintf("%s wait for deletion failed:", kind), k))
+		Eventually(func() error {
+			return k.CreateFromString(docYAML)
+		}).Should(Succeed(), withClusterName(fmt.Sprintf("%s recreation failed:", kind), k))
+		Success(withClusterName(fmt.Sprintf("%s created", kind), k))
+		return
+	}
+	Expect(createErr).To(Succeed(), withClusterName(fmt.Sprintf("%s creation failed:", kind), k))
 	Success(withClusterName(fmt.Sprintf("%s created", kind), k))
+}
+
+// isClusterScopedSingleton reports kinds that the API allows only as a single cluster-wide CR.
+func isClusterScopedSingleton(kind string) bool {
+	switch kind {
+	case "IstioCNI", "ZTunnel":
+		return true
+	default:
+		return false
+	}
+}
+
+func kubectlResourceKind(kind string) string {
+	switch kind {
+	case "IstioCNI":
+		return "istiocni"
+	case "ZTunnel":
+		return "ztunnel"
+	default:
+		return strings.ToLower(kind)
+	}
+}
+
+func isAlreadyExistsError(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "already exists")
+}
+
+func resourceNameFromYAML(docYAML string) (string, error) {
+	var doc struct {
+		Metadata struct {
+			Name string `yaml:"name"`
+		} `yaml:"metadata"`
+	}
+	if err := yaml.Unmarshal([]byte(docYAML), &doc); err != nil {
+		return "", fmt.Errorf("unmarshal resource metadata: %w", err)
+	}
+	if doc.Metadata.Name == "" {
+		return "", fmt.Errorf("resource metadata.name is empty")
+	}
+	return doc.Metadata.Name, nil
 }
 
 // mergeSpecIntoResourceYAML deep-merges spec field fragments into a resource document.
