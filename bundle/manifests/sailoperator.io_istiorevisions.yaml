@@ -322,11 +322,6 @@ spec:
                           If true, install istio-reader service account and associated cluster role/binding,
                           which are used for multicluster remote-secret workflows.
                         type: boolean
-                      enableValuesConfigMap:
-                        description: |-
-                          If true (the default), render the `values` ConfigMap containing the final Helm values used to render the chart.
-                          The ConfigMap is for debugging and external tooling only; disabling it has no effect on istiod.
-                        type: boolean
                       externalIstiod:
                         description: Controls whether one external istiod is enabled.
                         type: boolean
@@ -972,11 +967,6 @@ spec:
                               in seconds.
                             format: int32
                             type: integer
-                          readinessTimeoutSeconds:
-                            description: Sets the timeout for readiness probes in
-                              seconds.
-                            format: int32
-                            type: integer
                           resources:
                             description: |-
                               K8s resources settings.
@@ -1105,11 +1095,6 @@ spec:
                             - stackdriver
                             - openCensusAgent
                             - none
-                            type: string
-                          variant:
-                            description: The variant of the proxy container image
-                              to use. Options are "debug" or "distroless". Unset will
-                              use global.variant.
                             type: string
                         type: object
                       proxy_init:
@@ -2891,28 +2876,6 @@ spec:
                             rule: (has(self.pem)?1:0) + (has(self.spiffeBundleUrl)?1:0)
                               <= 1
                         type: array
-                      certSignerNamespaceMap:
-                        additionalProperties:
-                          type: string
-                        description: |-
-                          Maps workload namespace to the Kubernetes CSR signer suffix authorized for
-                          that namespace when Istiod acts as a registration authority
-                          (EXTERNAL_CA=ISTIOD_RA_KUBERNETES_API). The full signer name passed to the
-                          Kubernetes API is CERT_SIGNER_DOMAIN + "/" + mapped_value.
-                          If the map is non-empty, a CreateCertificate request for a non-default signer
-                          (i.e. `ISTIO_META_CERT_SIGNER` is set) is rejected with `PermissionDenied`
-                          unless the namespace of every identity in the CSR is present in the map and
-                          mapped to the requested signer. Requests that do not set a signer use the
-                          default signer and are always allowed, so namespaces that are not present in
-                          the map are restricted to the default signer.
-                          A mapped namespace may still use the default signer: the map restricts which
-                          non-default signer a namespace may request, it does not lock a namespace to
-                          its mapped signer. The default signer remains available to all namespaces.
-                          Only the namespace of the SPIFFE identity is matched; the trust domain is
-                          ignored, so the same entry applies to that namespace in every trust domain.
-                          If the map is empty, no signer authorization is enforced (default,
-                          backward-compatible behavior).
-                        type: object
                       certificates:
                         description: |-
                           Configure the provision of certificates.
@@ -4813,12 +4776,8 @@ spec:
                                       is reached the connection will be closed. Duration must be at least 1ms.
                                     type: string
                                   maxConnections:
-                                    description: |-
-                                      Maximum number of TCP connections to a destination host, including connections used for
-                                      HTTP/1.1 and HTTP/2. Default 2^32-1.
-                                      This is a circuit breaker limit, which can be exceeded in some circumstances.
-                                      See [Envoy circuit breaking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking#arch-overview-circuit-break-cluster-maximum-connections)
-                                      for details.
+                                    description: Maximum number of HTTP1 /TCP connections
+                                      to a destination host. Default 2^32-1.
                                     format: int32
                                     type: integer
                                   tcpKeepalive:
@@ -6515,7 +6474,7 @@ spec:
                           ```
                           Configuration of mTLS for traffic between workloads with ISTIO_MUTUAL TLS traffic.
 
-                          Note: Mesh mTLS does not respect ECDH curves or signature algorithms.
+                          Note: Mesh mTLS does not respect ECDH curves.
                         properties:
                           cipherSuites:
                             description: |-
@@ -6553,16 +6512,6 @@ spec:
                             - TLSV1_2
                             - TLSV1_3
                             type: string
-                          signatureAlgorithms:
-                            description: |-
-                              Optional: If specified, the TLS connection will only support the specified signature algorithms,
-                              in order of preference. This list replaces the default list, so it must contain every algorithm needed.
-                              If not specified, the default signature algorithms enforced by Envoy will be used. For the default and
-                              supported values, refer to
-                              [Signature Algorithms](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto#envoy-v3-api-field-extensions-transport-sockets-tls-v3-tlsparameters-signature-algorithms).
-                            items:
-                              type: string
-                            type: array
                         type: object
                       outboundClusterStatName:
                         description: |-
@@ -7137,16 +7086,6 @@ spec:
                             - TLSV1_2
                             - TLSV1_3
                             type: string
-                          signatureAlgorithms:
-                            description: |-
-                              Optional: If specified, the TLS connection will only support the specified signature algorithms,
-                              in order of preference. This list replaces the default list, so it must contain every algorithm needed.
-                              If not specified, the default signature algorithms enforced by Envoy will be used. For the default and
-                              supported values, refer to
-                              [Signature Algorithms](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto#envoy-v3-api-field-extensions-transport-sockets-tls-v3-tlsparameters-signature-algorithms).
-                            items:
-                              type: string
-                            type: array
                         type: object
                       trustDomain:
                         description: |-
@@ -10324,14 +10263,6 @@ spec:
                             format: int32
                             type: integer
                         type: object
-                      minReadySeconds:
-                        description: |-
-                          Minimum number of seconds a newly created Pilot pod must be ready, without any of its containers crashing,
-                          for it to be considered available (see `minReadySeconds` here:
-                          https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/#DeploymentSpec).
-                          Defaults to 0 (the pod is considered available as soon as it is ready).
-                        format: int32
-                        type: integer
                       nodeSelector:
                         additionalProperties:
                           type: string
@@ -10397,15 +10328,6 @@ spec:
                           Deprecated: Marked as deprecated in pkg/apis/values_types.proto.
                         format: int32
                         type: integer
-                      resourceGroup:
-                        description: |-
-                          Selects which resources this release renders, so one istiod revision can be installed as one `shared`
-                          release plus several `workload` releases, for example one per zone.
-                        enum:
-                        - default
-                        - shared
-                        - workload
-                        type: string
                       resources:
                         description: |-
                           K8s resources settings.
@@ -10563,10 +10485,6 @@ spec:
                           Pilot pods.
                         format: int32
                         type: integer
-                      terminationMessagePolicy:
-                        description: The terminationMessagePolicy of the discovery
-                          container.
-                        type: string
                       tolerations:
                         description: |-
                           The node tolerations to be applied to the Pilot deployment so that it can be
@@ -10795,11 +10713,6 @@ spec:
 
                           Allowed values: 0.0 to 1.0
                         type: number
-                      trafficDistribution:
-                        description: |-
-                          Traffic distribution preference for the istiod service.
-                          See https://kubernetes.io/docs/reference/networking/virtual-ips/#traffic-distribution
-                        type: string
                       trustedZtunnelName:
                         description: The name of the ztunnel that istiod should trust
                           for mTLS.
@@ -12910,11 +12823,6 @@ spec:
                           type: object
                         type: array
                     type: object
-                  platform:
-                    description: |-
-                      Specifies the platform the charts are installed on, selecting a platform profile.
-                      See manifests/helm-profiles/platform-*.yaml for the supported platforms.
-                    type: string
                   profile:
                     description: Specifies which installation configuration profile
                       to apply.
@@ -13124,7 +13032,7 @@ spec:
               version:
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.32.0, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.33.0-alpha.ef1fd479.
+                  Must be one of: v1.32.0, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0.
                 enum:
                 - v1.32.0
                 - v1.31.6
@@ -13208,7 +13116,6 @@ spec:
                 - v1.22.6
                 - v1.22.5
                 - v1.21.6
-                - v1.33.0-alpha.ef1fd479
                 type: string
             required:
             - namespace

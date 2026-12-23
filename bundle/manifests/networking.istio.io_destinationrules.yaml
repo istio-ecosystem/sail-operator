@@ -71,28 +71,6 @@ spec:
                     trafficPolicy:
                       description: Traffic policies that apply to this subset.
                       properties:
-                        compression:
-                          description: Client-side HTTP compression settings, configured
-                            independently of the server's InboundTrafficPolicy.
-                          properties:
-                            response:
-                              description: Response handling.
-                              properties:
-                                decompress:
-                                  description: Opt-in response decompression on an
-                                    outbound sidecar or waypoint's upstream path.
-                                  properties:
-                                    enabled:
-                                      description: When true, the sidecar or waypoint
-                                        owns upstream response negotiation and decompression
-                                        for zstd, gzip, and brotli, advertising Accept-Encoding
-                                        upstream and decompressing responses before
-                                        forwarding them downstream.
-                                      nullable: true
-                                      type: boolean
-                                  type: object
-                              type: object
-                          type: object
                         connectionPool:
                           properties:
                             http:
@@ -192,9 +170,8 @@ spec:
                                       1ms
                                     rule: duration(self) >= duration('1ms')
                                 maxConnections:
-                                  description: Maximum number of TCP connections to
-                                    a destination host, including connections used
-                                    for HTTP/1.1 and HTTP/2.
+                                  description: Maximum number of HTTP1 /TCP connections
+                                    to a destination host.
                                   format: int32
                                   type: integer
                                 tcpKeepalive:
@@ -585,30 +562,6 @@ spec:
                           description: Traffic policies specific to individual ports.
                           items:
                             properties:
-                              compression:
-                                description: Client-side HTTP compression settings
-                                  for this destination port.
-                                properties:
-                                  response:
-                                    description: Response handling.
-                                    properties:
-                                      decompress:
-                                        description: Opt-in response decompression
-                                          on an outbound sidecar or waypoint's upstream
-                                          path.
-                                        properties:
-                                          enabled:
-                                            description: When true, the sidecar or
-                                              waypoint owns upstream response negotiation
-                                              and decompression for zstd, gzip, and
-                                              brotli, advertising Accept-Encoding
-                                              upstream and decompressing responses
-                                              before forwarding them downstream.
-                                            nullable: true
-                                            type: boolean
-                                        type: object
-                                    type: object
-                                type: object
                               connectionPool:
                                 properties:
                                   http:
@@ -710,9 +663,8 @@ spec:
                                             than 1ms
                                           rule: duration(self) >= duration('1ms')
                                       maxConnections:
-                                        description: Maximum number of TCP connections
-                                          to a destination host, including connections
-                                          used for HTTP/1.1 and HTTP/2.
+                                        description: Maximum number of HTTP1 /TCP
+                                          connections to a destination host.
                                         format: int32
                                         type: integer
                                       tcpKeepalive:
@@ -1122,31 +1074,6 @@ spec:
                                     minimum: 0
                                     type: integer
                                 type: object
-                              retryBudget:
-                                description: Specifies a limit on concurrent retries
-                                  in relation to the number of active requests.
-                                properties:
-                                  budgetInterval:
-                                    description: Specifies the duration in which requests
-                                      will be considered when calculating the budget
-                                      for retries.
-                                    type: string
-                                  minRetryConcurrency:
-                                    description: Specifies the minimum retry concurrency
-                                      allowed for the retry budget.
-                                    maximum: 4294967295
-                                    minimum: 0
-                                    type: integer
-                                  percent:
-                                    description: Specifies the limit on concurrent
-                                      retries as a percentage of the sum of active
-                                      requests and active pending requests.
-                                    format: double
-                                    maximum: 100
-                                    minimum: 0
-                                    nullable: true
-                                    type: number
-                                type: object
                               tls:
                                 description: TLS related settings for connections
                                   to the upstream service.
@@ -1336,28 +1263,6 @@ spec:
                 description: Traffic policies to apply (load balancing policy, connection
                   pool sizes, outlier detection).
                 properties:
-                  compression:
-                    description: Client-side HTTP compression settings, configured
-                      independently of the server's InboundTrafficPolicy.
-                    properties:
-                      response:
-                        description: Response handling.
-                        properties:
-                          decompress:
-                            description: Opt-in response decompression on an outbound
-                              sidecar or waypoint's upstream path.
-                            properties:
-                              enabled:
-                                description: When true, the sidecar or waypoint owns
-                                  upstream response negotiation and decompression
-                                  for zstd, gzip, and brotli, advertising Accept-Encoding
-                                  upstream and decompressing responses before forwarding
-                                  them downstream.
-                                nullable: true
-                                type: boolean
-                            type: object
-                        type: object
-                    type: object
                   connectionPool:
                     properties:
                       http:
@@ -1447,8 +1352,8 @@ spec:
                             - message: must be a valid duration greater than 1ms
                               rule: duration(self) >= duration('1ms')
                           maxConnections:
-                            description: Maximum number of TCP connections to a destination
-                              host, including connections used for HTTP/1.1 and HTTP/2.
+                            description: Maximum number of HTTP1 /TCP connections
+                              to a destination host.
                             format: int32
                             type: integer
                           tcpKeepalive:
@@ -1828,28 +1733,6 @@ spec:
                     description: Traffic policies specific to individual ports.
                     items:
                       properties:
-                        compression:
-                          description: Client-side HTTP compression settings for this
-                            destination port.
-                          properties:
-                            response:
-                              description: Response handling.
-                              properties:
-                                decompress:
-                                  description: Opt-in response decompression on an
-                                    outbound sidecar or waypoint's upstream path.
-                                  properties:
-                                    enabled:
-                                      description: When true, the sidecar or waypoint
-                                        owns upstream response negotiation and decompression
-                                        for zstd, gzip, and brotli, advertising Accept-Encoding
-                                        upstream and decompressing responses before
-                                        forwarding them downstream.
-                                      nullable: true
-                                      type: boolean
-                                  type: object
-                              type: object
-                          type: object
                         connectionPool:
                           properties:
                             http:
@@ -1949,9 +1832,8 @@ spec:
                                       1ms
                                     rule: duration(self) >= duration('1ms')
                                 maxConnections:
-                                  description: Maximum number of TCP connections to
-                                    a destination host, including connections used
-                                    for HTTP/1.1 and HTTP/2.
+                                  description: Maximum number of HTTP1 /TCP connections
+                                    to a destination host.
                                   format: int32
                                   type: integer
                                 tcpKeepalive:
@@ -2346,31 +2228,6 @@ spec:
                               maximum: 4294967295
                               minimum: 0
                               type: integer
-                          type: object
-                        retryBudget:
-                          description: Specifies a limit on concurrent retries in
-                            relation to the number of active requests.
-                          properties:
-                            budgetInterval:
-                              description: Specifies the duration in which requests
-                                will be considered when calculating the budget for
-                                retries.
-                              type: string
-                            minRetryConcurrency:
-                              description: Specifies the minimum retry concurrency
-                                allowed for the retry budget.
-                              maximum: 4294967295
-                              minimum: 0
-                              type: integer
-                            percent:
-                              description: Specifies the limit on concurrent retries
-                                as a percentage of the sum of active requests and
-                                active pending requests.
-                              format: double
-                              maximum: 100
-                              minimum: 0
-                              nullable: true
-                              type: number
                           type: object
                         tls:
                           description: TLS related settings for connections to the
@@ -2700,28 +2557,6 @@ spec:
                     trafficPolicy:
                       description: Traffic policies that apply to this subset.
                       properties:
-                        compression:
-                          description: Client-side HTTP compression settings, configured
-                            independently of the server's InboundTrafficPolicy.
-                          properties:
-                            response:
-                              description: Response handling.
-                              properties:
-                                decompress:
-                                  description: Opt-in response decompression on an
-                                    outbound sidecar or waypoint's upstream path.
-                                  properties:
-                                    enabled:
-                                      description: When true, the sidecar or waypoint
-                                        owns upstream response negotiation and decompression
-                                        for zstd, gzip, and brotli, advertising Accept-Encoding
-                                        upstream and decompressing responses before
-                                        forwarding them downstream.
-                                      nullable: true
-                                      type: boolean
-                                  type: object
-                              type: object
-                          type: object
                         connectionPool:
                           properties:
                             http:
@@ -2821,9 +2656,8 @@ spec:
                                       1ms
                                     rule: duration(self) >= duration('1ms')
                                 maxConnections:
-                                  description: Maximum number of TCP connections to
-                                    a destination host, including connections used
-                                    for HTTP/1.1 and HTTP/2.
+                                  description: Maximum number of HTTP1 /TCP connections
+                                    to a destination host.
                                   format: int32
                                   type: integer
                                 tcpKeepalive:
@@ -3214,30 +3048,6 @@ spec:
                           description: Traffic policies specific to individual ports.
                           items:
                             properties:
-                              compression:
-                                description: Client-side HTTP compression settings
-                                  for this destination port.
-                                properties:
-                                  response:
-                                    description: Response handling.
-                                    properties:
-                                      decompress:
-                                        description: Opt-in response decompression
-                                          on an outbound sidecar or waypoint's upstream
-                                          path.
-                                        properties:
-                                          enabled:
-                                            description: When true, the sidecar or
-                                              waypoint owns upstream response negotiation
-                                              and decompression for zstd, gzip, and
-                                              brotli, advertising Accept-Encoding
-                                              upstream and decompressing responses
-                                              before forwarding them downstream.
-                                            nullable: true
-                                            type: boolean
-                                        type: object
-                                    type: object
-                                type: object
                               connectionPool:
                                 properties:
                                   http:
@@ -3339,9 +3149,8 @@ spec:
                                             than 1ms
                                           rule: duration(self) >= duration('1ms')
                                       maxConnections:
-                                        description: Maximum number of TCP connections
-                                          to a destination host, including connections
-                                          used for HTTP/1.1 and HTTP/2.
+                                        description: Maximum number of HTTP1 /TCP
+                                          connections to a destination host.
                                         format: int32
                                         type: integer
                                       tcpKeepalive:
@@ -3751,31 +3560,6 @@ spec:
                                     minimum: 0
                                     type: integer
                                 type: object
-                              retryBudget:
-                                description: Specifies a limit on concurrent retries
-                                  in relation to the number of active requests.
-                                properties:
-                                  budgetInterval:
-                                    description: Specifies the duration in which requests
-                                      will be considered when calculating the budget
-                                      for retries.
-                                    type: string
-                                  minRetryConcurrency:
-                                    description: Specifies the minimum retry concurrency
-                                      allowed for the retry budget.
-                                    maximum: 4294967295
-                                    minimum: 0
-                                    type: integer
-                                  percent:
-                                    description: Specifies the limit on concurrent
-                                      retries as a percentage of the sum of active
-                                      requests and active pending requests.
-                                    format: double
-                                    maximum: 100
-                                    minimum: 0
-                                    nullable: true
-                                    type: number
-                                type: object
                               tls:
                                 description: TLS related settings for connections
                                   to the upstream service.
@@ -3965,28 +3749,6 @@ spec:
                 description: Traffic policies to apply (load balancing policy, connection
                   pool sizes, outlier detection).
                 properties:
-                  compression:
-                    description: Client-side HTTP compression settings, configured
-                      independently of the server's InboundTrafficPolicy.
-                    properties:
-                      response:
-                        description: Response handling.
-                        properties:
-                          decompress:
-                            description: Opt-in response decompression on an outbound
-                              sidecar or waypoint's upstream path.
-                            properties:
-                              enabled:
-                                description: When true, the sidecar or waypoint owns
-                                  upstream response negotiation and decompression
-                                  for zstd, gzip, and brotli, advertising Accept-Encoding
-                                  upstream and decompressing responses before forwarding
-                                  them downstream.
-                                nullable: true
-                                type: boolean
-                            type: object
-                        type: object
-                    type: object
                   connectionPool:
                     properties:
                       http:
@@ -4076,8 +3838,8 @@ spec:
                             - message: must be a valid duration greater than 1ms
                               rule: duration(self) >= duration('1ms')
                           maxConnections:
-                            description: Maximum number of TCP connections to a destination
-                              host, including connections used for HTTP/1.1 and HTTP/2.
+                            description: Maximum number of HTTP1 /TCP connections
+                              to a destination host.
                             format: int32
                             type: integer
                           tcpKeepalive:
@@ -4457,28 +4219,6 @@ spec:
                     description: Traffic policies specific to individual ports.
                     items:
                       properties:
-                        compression:
-                          description: Client-side HTTP compression settings for this
-                            destination port.
-                          properties:
-                            response:
-                              description: Response handling.
-                              properties:
-                                decompress:
-                                  description: Opt-in response decompression on an
-                                    outbound sidecar or waypoint's upstream path.
-                                  properties:
-                                    enabled:
-                                      description: When true, the sidecar or waypoint
-                                        owns upstream response negotiation and decompression
-                                        for zstd, gzip, and brotli, advertising Accept-Encoding
-                                        upstream and decompressing responses before
-                                        forwarding them downstream.
-                                      nullable: true
-                                      type: boolean
-                                  type: object
-                              type: object
-                          type: object
                         connectionPool:
                           properties:
                             http:
@@ -4578,9 +4318,8 @@ spec:
                                       1ms
                                     rule: duration(self) >= duration('1ms')
                                 maxConnections:
-                                  description: Maximum number of TCP connections to
-                                    a destination host, including connections used
-                                    for HTTP/1.1 and HTTP/2.
+                                  description: Maximum number of HTTP1 /TCP connections
+                                    to a destination host.
                                   format: int32
                                   type: integer
                                 tcpKeepalive:
@@ -4975,31 +4714,6 @@ spec:
                               maximum: 4294967295
                               minimum: 0
                               type: integer
-                          type: object
-                        retryBudget:
-                          description: Specifies a limit on concurrent retries in
-                            relation to the number of active requests.
-                          properties:
-                            budgetInterval:
-                              description: Specifies the duration in which requests
-                                will be considered when calculating the budget for
-                                retries.
-                              type: string
-                            minRetryConcurrency:
-                              description: Specifies the minimum retry concurrency
-                                allowed for the retry budget.
-                              maximum: 4294967295
-                              minimum: 0
-                              type: integer
-                            percent:
-                              description: Specifies the limit on concurrent retries
-                                as a percentage of the sum of active requests and
-                                active pending requests.
-                              format: double
-                              maximum: 100
-                              minimum: 0
-                              nullable: true
-                              type: number
                           type: object
                         tls:
                           description: TLS related settings for connections to the
@@ -5329,28 +5043,6 @@ spec:
                     trafficPolicy:
                       description: Traffic policies that apply to this subset.
                       properties:
-                        compression:
-                          description: Client-side HTTP compression settings, configured
-                            independently of the server's InboundTrafficPolicy.
-                          properties:
-                            response:
-                              description: Response handling.
-                              properties:
-                                decompress:
-                                  description: Opt-in response decompression on an
-                                    outbound sidecar or waypoint's upstream path.
-                                  properties:
-                                    enabled:
-                                      description: When true, the sidecar or waypoint
-                                        owns upstream response negotiation and decompression
-                                        for zstd, gzip, and brotli, advertising Accept-Encoding
-                                        upstream and decompressing responses before
-                                        forwarding them downstream.
-                                      nullable: true
-                                      type: boolean
-                                  type: object
-                              type: object
-                          type: object
                         connectionPool:
                           properties:
                             http:
@@ -5450,9 +5142,8 @@ spec:
                                       1ms
                                     rule: duration(self) >= duration('1ms')
                                 maxConnections:
-                                  description: Maximum number of TCP connections to
-                                    a destination host, including connections used
-                                    for HTTP/1.1 and HTTP/2.
+                                  description: Maximum number of HTTP1 /TCP connections
+                                    to a destination host.
                                   format: int32
                                   type: integer
                                 tcpKeepalive:
@@ -5843,30 +5534,6 @@ spec:
                           description: Traffic policies specific to individual ports.
                           items:
                             properties:
-                              compression:
-                                description: Client-side HTTP compression settings
-                                  for this destination port.
-                                properties:
-                                  response:
-                                    description: Response handling.
-                                    properties:
-                                      decompress:
-                                        description: Opt-in response decompression
-                                          on an outbound sidecar or waypoint's upstream
-                                          path.
-                                        properties:
-                                          enabled:
-                                            description: When true, the sidecar or
-                                              waypoint owns upstream response negotiation
-                                              and decompression for zstd, gzip, and
-                                              brotli, advertising Accept-Encoding
-                                              upstream and decompressing responses
-                                              before forwarding them downstream.
-                                            nullable: true
-                                            type: boolean
-                                        type: object
-                                    type: object
-                                type: object
                               connectionPool:
                                 properties:
                                   http:
@@ -5968,9 +5635,8 @@ spec:
                                             than 1ms
                                           rule: duration(self) >= duration('1ms')
                                       maxConnections:
-                                        description: Maximum number of TCP connections
-                                          to a destination host, including connections
-                                          used for HTTP/1.1 and HTTP/2.
+                                        description: Maximum number of HTTP1 /TCP
+                                          connections to a destination host.
                                         format: int32
                                         type: integer
                                       tcpKeepalive:
@@ -6380,31 +6046,6 @@ spec:
                                     minimum: 0
                                     type: integer
                                 type: object
-                              retryBudget:
-                                description: Specifies a limit on concurrent retries
-                                  in relation to the number of active requests.
-                                properties:
-                                  budgetInterval:
-                                    description: Specifies the duration in which requests
-                                      will be considered when calculating the budget
-                                      for retries.
-                                    type: string
-                                  minRetryConcurrency:
-                                    description: Specifies the minimum retry concurrency
-                                      allowed for the retry budget.
-                                    maximum: 4294967295
-                                    minimum: 0
-                                    type: integer
-                                  percent:
-                                    description: Specifies the limit on concurrent
-                                      retries as a percentage of the sum of active
-                                      requests and active pending requests.
-                                    format: double
-                                    maximum: 100
-                                    minimum: 0
-                                    nullable: true
-                                    type: number
-                                type: object
                               tls:
                                 description: TLS related settings for connections
                                   to the upstream service.
@@ -6594,28 +6235,6 @@ spec:
                 description: Traffic policies to apply (load balancing policy, connection
                   pool sizes, outlier detection).
                 properties:
-                  compression:
-                    description: Client-side HTTP compression settings, configured
-                      independently of the server's InboundTrafficPolicy.
-                    properties:
-                      response:
-                        description: Response handling.
-                        properties:
-                          decompress:
-                            description: Opt-in response decompression on an outbound
-                              sidecar or waypoint's upstream path.
-                            properties:
-                              enabled:
-                                description: When true, the sidecar or waypoint owns
-                                  upstream response negotiation and decompression
-                                  for zstd, gzip, and brotli, advertising Accept-Encoding
-                                  upstream and decompressing responses before forwarding
-                                  them downstream.
-                                nullable: true
-                                type: boolean
-                            type: object
-                        type: object
-                    type: object
                   connectionPool:
                     properties:
                       http:
@@ -6705,8 +6324,8 @@ spec:
                             - message: must be a valid duration greater than 1ms
                               rule: duration(self) >= duration('1ms')
                           maxConnections:
-                            description: Maximum number of TCP connections to a destination
-                              host, including connections used for HTTP/1.1 and HTTP/2.
+                            description: Maximum number of HTTP1 /TCP connections
+                              to a destination host.
                             format: int32
                             type: integer
                           tcpKeepalive:
@@ -7086,28 +6705,6 @@ spec:
                     description: Traffic policies specific to individual ports.
                     items:
                       properties:
-                        compression:
-                          description: Client-side HTTP compression settings for this
-                            destination port.
-                          properties:
-                            response:
-                              description: Response handling.
-                              properties:
-                                decompress:
-                                  description: Opt-in response decompression on an
-                                    outbound sidecar or waypoint's upstream path.
-                                  properties:
-                                    enabled:
-                                      description: When true, the sidecar or waypoint
-                                        owns upstream response negotiation and decompression
-                                        for zstd, gzip, and brotli, advertising Accept-Encoding
-                                        upstream and decompressing responses before
-                                        forwarding them downstream.
-                                      nullable: true
-                                      type: boolean
-                                  type: object
-                              type: object
-                          type: object
                         connectionPool:
                           properties:
                             http:
@@ -7207,9 +6804,8 @@ spec:
                                       1ms
                                     rule: duration(self) >= duration('1ms')
                                 maxConnections:
-                                  description: Maximum number of TCP connections to
-                                    a destination host, including connections used
-                                    for HTTP/1.1 and HTTP/2.
+                                  description: Maximum number of HTTP1 /TCP connections
+                                    to a destination host.
                                   format: int32
                                   type: integer
                                 tcpKeepalive:
@@ -7604,31 +7200,6 @@ spec:
                               maximum: 4294967295
                               minimum: 0
                               type: integer
-                          type: object
-                        retryBudget:
-                          description: Specifies a limit on concurrent retries in
-                            relation to the number of active requests.
-                          properties:
-                            budgetInterval:
-                              description: Specifies the duration in which requests
-                                will be considered when calculating the budget for
-                                retries.
-                              type: string
-                            minRetryConcurrency:
-                              description: Specifies the minimum retry concurrency
-                                allowed for the retry budget.
-                              maximum: 4294967295
-                              minimum: 0
-                              type: integer
-                            percent:
-                              description: Specifies the limit on concurrent retries
-                                as a percentage of the sum of active requests and
-                                active pending requests.
-                              format: double
-                              maximum: 100
-                              minimum: 0
-                              nullable: true
-                              type: number
                           type: object
                         tls:
                           description: TLS related settings for connections to the

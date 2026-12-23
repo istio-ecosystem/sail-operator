@@ -167,8 +167,8 @@ spec:
                         - message: must be a valid duration greater than 1ms
                           rule: duration(self) >= duration('1ms')
                       maxConnections:
-                        description: Maximum number of TCP connections to a destination
-                          host, including connections used for HTTP/1.1 and HTTP/2.
+                        description: Maximum number of HTTP1 /TCP connections to a
+                          destination host.
                         format: int32
                         type: integer
                       tcpKeepalive:
@@ -310,9 +310,8 @@ spec:
                               - message: must be a valid duration greater than 1ms
                                 rule: duration(self) >= duration('1ms')
                             maxConnections:
-                              description: Maximum number of TCP connections to a
-                                destination host, including connections used for HTTP/1.1
-                                and HTTP/2.
+                              description: Maximum number of HTTP1 /TCP connections
+                                to a destination host.
                               format: int32
                               type: integer
                             tcpKeepalive:
@@ -471,13 +470,6 @@ spec:
                         serverCertificate:
                           description: REQUIRED if mode is `SIMPLE` or `MUTUAL`.
                           type: string
-                        signatureAlgorithms:
-                          description: 'Optional: If specified, the TLS connection
-                            will only support the specified signature algorithms,
-                            in order of preference.'
-                          items:
-                            type: string
-                          type: array
                         subjectAltNames:
                           description: A list of alternate names to verify the subject
                             identity in the certificate presented by the client.
@@ -809,8 +801,8 @@ spec:
                         - message: must be a valid duration greater than 1ms
                           rule: duration(self) >= duration('1ms')
                       maxConnections:
-                        description: Maximum number of TCP connections to a destination
-                          host, including connections used for HTTP/1.1 and HTTP/2.
+                        description: Maximum number of HTTP1 /TCP connections to a
+                          destination host.
                         format: int32
                         type: integer
                       tcpKeepalive:
@@ -952,9 +944,8 @@ spec:
                               - message: must be a valid duration greater than 1ms
                                 rule: duration(self) >= duration('1ms')
                             maxConnections:
-                              description: Maximum number of TCP connections to a
-                                destination host, including connections used for HTTP/1.1
-                                and HTTP/2.
+                              description: Maximum number of HTTP1 /TCP connections
+                                to a destination host.
                               format: int32
                               type: integer
                             tcpKeepalive:
@@ -1113,13 +1104,6 @@ spec:
                         serverCertificate:
                           description: REQUIRED if mode is `SIMPLE` or `MUTUAL`.
                           type: string
-                        signatureAlgorithms:
-                          description: 'Optional: If specified, the TLS connection
-                            will only support the specified signature algorithms,
-                            in order of preference.'
-                          items:
-                            type: string
-                          type: array
                         subjectAltNames:
                           description: A list of alternate names to verify the subject
                             identity in the certificate presented by the client.
@@ -1451,8 +1435,8 @@ spec:
                         - message: must be a valid duration greater than 1ms
                           rule: duration(self) >= duration('1ms')
                       maxConnections:
-                        description: Maximum number of TCP connections to a destination
-                          host, including connections used for HTTP/1.1 and HTTP/2.
+                        description: Maximum number of HTTP1 /TCP connections to a
+                          destination host.
                         format: int32
                         type: integer
                       tcpKeepalive:
@@ -1594,9 +1578,8 @@ spec:
                               - message: must be a valid duration greater than 1ms
                                 rule: duration(self) >= duration('1ms')
                             maxConnections:
-                              description: Maximum number of TCP connections to a
-                                destination host, including connections used for HTTP/1.1
-                                and HTTP/2.
+                              description: Maximum number of HTTP1 /TCP connections
+                                to a destination host.
                               format: int32
                               type: integer
                             tcpKeepalive:
@@ -1755,13 +1738,6 @@ spec:
                         serverCertificate:
                           description: REQUIRED if mode is `SIMPLE` or `MUTUAL`.
                           type: string
-                        signatureAlgorithms:
-                          description: 'Optional: If specified, the TLS connection
-                            will only support the specified signature algorithms,
-                            in order of preference.'
-                          items:
-                            type: string
-                          type: array
                         subjectAltNames:
                           description: A list of alternate names to verify the subject
                             identity in the certificate presented by the client.
