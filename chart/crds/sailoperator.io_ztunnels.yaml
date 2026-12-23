@@ -66,7 +66,7 @@ spec:
           spec:
             default:
               namespace: ztunnel
-              version: v1.31.6
+              version: v1.32.0
             description: ZTunnelSpec defines the desired state of ZTunnel
             properties:
               namespace:
@@ -3660,11 +3660,13 @@ spec:
                     type: object
                 type: object
               version:
-                default: v1.31.6
+                default: v1.32.0
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.ef1fd479.
+                  Must be one of: v1.32-latest, v1.32.0, v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.ef1fd479.
                 enum:
+                - v1.32-latest
+                - v1.32.0
                 - v1.31-latest
                 - v1.31.6
                 - v1.31.5
@@ -3858,7 +3860,7 @@ spec:
             default:
               namespace: ztunnel
               profile: ambient
-              version: v1.31.6
+              version: v1.32.0
             description: ZTunnelSpec defines the desired state of ZTunnel
             properties:
               namespace:
@@ -7450,11 +7452,13 @@ spec:
                     type: object
                 type: object
               version:
-                default: v1.31.6
+                default: v1.32.0
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.ef1fd479.
+                  Must be one of: v1.32-latest, v1.32.0, v1.31-latest, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, master, v1.33.0-alpha.ef1fd479.
                 enum:
+                - v1.32-latest
+                - v1.32.0
                 - v1.31-latest
                 - v1.31.6
                 - v1.31.5

@@ -3,7 +3,7 @@ kind: Istio
 metadata:
   name: gateway-controller
 spec:
-  version: v1.31.6
+  version: v1.32.0
   namespace: gateway-controller
   updateStrategy:
     type: InPlace
