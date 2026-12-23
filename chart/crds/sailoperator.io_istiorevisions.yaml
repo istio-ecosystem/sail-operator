@@ -322,6 +322,11 @@ spec:
                           If true, install istio-reader service account and associated cluster role/binding,
                           which are used for multicluster remote-secret workflows.
                         type: boolean
+                      enableValuesConfigMap:
+                        description: |-
+                          If true (the default), render the `values` ConfigMap containing the final Helm values used to render the chart.
+                          The ConfigMap is for debugging and external tooling only; disabling it has no effect on istiod.
+                        type: boolean
                       externalIstiod:
                         description: Controls whether one external istiod is enabled.
                         type: boolean
@@ -4808,8 +4813,12 @@ spec:
                                       is reached the connection will be closed. Duration must be at least 1ms.
                                     type: string
                                   maxConnections:
-                                    description: Maximum number of HTTP1 /TCP connections
-                                      to a destination host. Default 2^32-1.
+                                    description: |-
+                                      Maximum number of TCP connections to a destination host, including connections used for
+                                      HTTP/1.1 and HTTP/2. Default 2^32-1.
+                                      This is a circuit breaker limit, which can be exceeded in some circumstances.
+                                      See [Envoy circuit breaking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking#arch-overview-circuit-break-cluster-maximum-connections)
+                                      for details.
                                     format: int32
                                     type: integer
                                   tcpKeepalive:
@@ -13115,7 +13124,7 @@ spec:
               version:
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.33.0-alpha.b3a7df8f.
+                  Must be one of: v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.33.0-alpha.ef1fd479.
                 enum:
                 - v1.31.6
                 - v1.31.5
@@ -13198,7 +13207,7 @@ spec:
                 - v1.22.6
                 - v1.22.5
                 - v1.21.6
-                - v1.33.0-alpha.b3a7df8f
+                - v1.33.0-alpha.ef1fd479
                 type: string
             required:
             - namespace

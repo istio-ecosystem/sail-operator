@@ -1,5 +1,5 @@
 apiVersion: v2
-appVersion: 1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840
+appVersion: 1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
 description: Helm chart for istio ztunnel components
 icon: https://istio.io/latest/favicons/android-192x192.png
 keywords:
@@ -8,4 +8,4 @@ keywords:
 name: ztunnel
 sources:
 - https://github.com/istio/istio
-version: 1.33.0-alpha.b3a7df8f5fb50b3cda64697602cd02541dfe9840
+version: 1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
