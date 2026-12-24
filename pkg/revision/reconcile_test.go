@@ -148,7 +148,15 @@ func TestReconcileActiveRevision(t *testing.T) {
 				t.Errorf("IstioRevision.spec.version doesn't match Istio.spec.version; expected %s, got %s", version, rev.Spec.Version)
 			}
 
-			if diff := cmp.Diff(helm.FromValues(&tc.istioValues), helm.FromValues(rev.Spec.Values)); diff != "" {
+			expectedValues, err := helm.FromValues(&tc.istioValues)
+			if err != nil {
+				t.Fatalf("FromValues(&tc.istioValues) failed: %v", err)
+			}
+			actualValues, err := helm.FromValues(rev.Spec.Values)
+			if err != nil {
+				t.Fatalf("FromValues(rev.Spec.Values) failed: %v", err)
+			}
+			if diff := cmp.Diff(expectedValues, actualValues); diff != "" {
 				t.Errorf("IstioRevision.spec.values don't match Istio.spec.values; diff (-expected, +actual):\n%v", diff)
 			}
 		})

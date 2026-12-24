@@ -63,6 +63,14 @@ func TestListOwned(t *testing.T) {
 		assert.Error(t, err)
 		assert.Nil(t, result)
 	})
+
+	t.Run("empty-owner-uid", func(t *testing.T) {
+		cl := newFakeClientBuilder().Build()
+
+		result, err := ListOwned(ctx, cl, "")
+		assert.Error(t, err)
+		assert.Nil(t, result)
+	})
 }
 
 func Test_isOwnedRevision(t *testing.T) {
@@ -101,15 +109,11 @@ func Test_isOwnedRevision(t *testing.T) {
 		assert.Equal(t, true, isOwnedRevision(rev, "222"))
 	})
 
-	// since resources in tests have no uid unless it's explicitly set, the ListOwned function will panic
-	// so that the test author is reminded to add the uid to the resource
 	t.Run("no-uid", func(t *testing.T) {
 		rev := v1.IstioRevision{
 			Name: "my-rev",
 		}
-		assert.Panics(t, func() {
-			_ = isOwnedRevision(rev, "")
-		})
+		assert.Equal(t, false, isOwnedRevision(rev, ""))
 	})
 }
 
