@@ -352,6 +352,188 @@ func TestMapPodToReconcileRequest(t *testing.T) {
 	}
 }
 
+func TestMapOperatorResourceToReconcileRequest(t *testing.T) {
+	testCases := []struct {
+		name         string
+		obj          client.Object
+		tags         []v1.IstioRevisionTag
+		istios       []v1.Istio
+		interceptors interceptor.Funcs
+		expected     []reconcile.Request
+	}{
+		{
+			name: "IstioRevision matches tag status.istioRevision",
+			obj:  &v1.IstioRevision{ObjectMeta: metav1.ObjectMeta{Name: "rev-1"}},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-1"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-1"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-1"},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-other"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-other"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-other"},
+				},
+			},
+			expected: []reconcile.Request{{Name: "tag-1"}},
+		},
+		{
+			name: "IstioRevision matches unreconciled tag via spec.targetRef",
+			obj:  &v1.IstioRevision{ObjectMeta: metav1.ObjectMeta{Name: "rev-2"}},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-new"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-2"}},
+				},
+			},
+			expected: []reconcile.Request{{Name: "tag-new"}},
+		},
+		{
+			name: "IstioRevision matches tag with stale status.istioRevision after spec.targetRef change",
+			obj:  &v1.IstioRevision{ObjectMeta: metav1.ObjectMeta{Name: "rev-2"}},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-updated"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-2"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-1"},
+				},
+			},
+			expected: []reconcile.Request{{Name: "tag-updated"}},
+		},
+		{
+			name: "IstioRevision still matches stale status.istioRevision when targetRef changed",
+			obj:  &v1.IstioRevision{ObjectMeta: metav1.ObjectMeta{Name: "rev-1"}},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-updated"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-2"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-1"},
+				},
+			},
+			expected: []reconcile.Request{{Name: "tag-updated"}},
+		},
+		{
+			name: "IstioRevision matches tag targeting Istio with stale status.istioRevision",
+			obj:  &v1.IstioRevision{ObjectMeta: metav1.ObjectMeta{Name: "rev-2"}},
+			istios: []v1.Istio{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "default"},
+					Status:     v1.IstioStatus{ActiveRevisionName: "rev-2"},
+				},
+			},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-istio"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "default"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-1"},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-missing-istio"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "nonexistent"}},
+				},
+			},
+			expected: []reconcile.Request{{Name: "tag-istio"}},
+		},
+		{
+			name: "Istio update matches tag via spec.targetRef even when status.istioRevision is stale or empty",
+			obj: &v1.Istio{
+				ObjectMeta: metav1.ObjectMeta{Name: "default"},
+				Status:     v1.IstioStatus{ActiveRevisionName: "rev-2"},
+			},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-istio-stale"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "default"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-1"},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-istio-empty"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "default"}},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-rev-matching-status"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-2"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-2"},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-other-istio"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "other"}},
+					Status:     v1.IstioRevisionTagStatus{IstioRevision: "rev-other"},
+				},
+			},
+			expected: []reconcile.Request{
+				{Name: "tag-istio-stale"},
+				{Name: "tag-istio-empty"},
+				{Name: "tag-rev-matching-status"},
+			},
+		},
+		{
+			name: "Istio without active revision matches referencing tag but not empty status tags",
+			obj:  &v1.Istio{ObjectMeta: metav1.ObjectMeta{Name: "default"}},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-istio"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioKind, Name: "default"}},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-unrelated"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-1"}},
+				},
+			},
+			expected: []reconcile.Request{{Name: "tag-istio"}},
+		},
+		{
+			name: "unsupported object type returns nil",
+			obj:  &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod", Namespace: "default"}},
+			tags: []v1.IstioRevisionTag{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "tag-1"},
+					Spec:       v1.IstioRevisionTagSpec{TargetRef: v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "rev-1"}},
+				},
+			},
+			expected: nil,
+		},
+		{
+			name: "list error returns nil",
+			obj:  &v1.IstioRevision{ObjectMeta: metav1.ObjectMeta{Name: "rev-1"}},
+			interceptors: interceptor.Funcs{
+				List: func(ctx context.Context, client client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					return fmt.Errorf("simulated list error")
+				},
+			},
+			expected: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			objs := make([]client.Object, 0, len(tc.tags)+len(tc.istios))
+			for i := range tc.tags {
+				objs = append(objs, &tc.tags[i])
+			}
+			for i := range tc.istios {
+				objs = append(objs, &tc.istios[i])
+			}
+
+			cl := fake.NewClientBuilder().
+				WithScheme(scheme.Scheme).
+				WithObjects(objs...).
+				WithInterceptorFuncs(tc.interceptors).
+				Build()
+			r := NewReconciler(newReconcilerTestConfig(t), cl, scheme.Scheme, nil)
+
+			got := r.mapOperatorResourceToReconcileRequest(context.Background(), tc.obj)
+
+			g := NewWithT(t)
+			g.Expect(got).To(HaveLen(len(tc.expected)))
+			if len(tc.expected) > 0 {
+				g.Expect(got).To(ContainElements(tc.expected))
+			}
+		})
+	}
+}
+
 func TestValidation(t *testing.T) {
 	testCases := []struct {
 		name string

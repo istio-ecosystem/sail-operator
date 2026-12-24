@@ -396,26 +396,79 @@ func (r *Reconciler) mapPodToReconcileRequest(ctx context.Context, pod client.Ob
 }
 
 func (r *Reconciler) mapOperatorResourceToReconcileRequest(ctx context.Context, obj client.Object) []reconcile.Request {
+	log := logf.FromContext(ctx)
+
+	var istioObj *v1.Istio
 	var revisionName string
-	if i, ok := obj.(*v1.Istio); ok && i.Status.ActiveRevisionName != "" {
-		revisionName = i.Status.ActiveRevisionName
-	} else if rev, ok := obj.(*v1.IstioRevision); ok {
-		revisionName = rev.Name
-	} else {
+	switch o := obj.(type) {
+	case *v1.Istio:
+		istioObj = o
+		revisionName = o.Status.ActiveRevisionName
+	case *v1.IstioRevision:
+		if o.Name == "" {
+			return nil
+		}
+		revisionName = o.Name
+	default:
 		return nil
 	}
+
 	tags := v1.IstioRevisionTagList{}
-	err := r.Client.List(ctx, &tags, &client.ListOptions{})
-	if err != nil {
+	if err := r.Client.List(ctx, &tags, &client.ListOptions{}); err != nil {
+		log.Error(err, "failed to list IstioRevisionTags")
 		return nil
 	}
+
 	requests := []reconcile.Request{}
+	istioActiveRevisions := map[string]string{}
 	for _, tag := range tags.Items {
-		if tag.Status.IstioRevision == revisionName {
+		if r.tagMatchesOperatorResource(ctx, log, &tag, istioObj, revisionName, istioActiveRevisions) {
 			requests = append(requests, reconcile.Request{Name: tag.Name})
 		}
 	}
 	return requests
+}
+
+func (r *Reconciler) tagMatchesOperatorResource(
+	ctx context.Context,
+	log logr.Logger,
+	tag *v1.IstioRevisionTag,
+	istioObj *v1.Istio,
+	revisionName string,
+	istioActiveRevisions map[string]string,
+) bool {
+	if revisionName != "" && tag.Status.IstioRevision == revisionName {
+		return true
+	}
+
+	if istioObj != nil {
+		return tag.Spec.TargetRef.Kind == v1.IstioKind && tag.Spec.TargetRef.Name == istioObj.Name
+	}
+
+	switch tag.Spec.TargetRef.Kind {
+	case v1.IstioRevisionKind:
+		return tag.Spec.TargetRef.Name == revisionName
+	case v1.IstioKind:
+		if tag.Spec.TargetRef.Name == "" {
+			return false
+		}
+		activeRev, ok := istioActiveRevisions[tag.Spec.TargetRef.Name]
+		if !ok {
+			i := v1.Istio{}
+			if err := r.Client.Get(ctx, types.NamespacedName{Name: tag.Spec.TargetRef.Name}, &i); err != nil {
+				if !apierrors.IsNotFound(err) {
+					log.Error(err, "failed to get referenced Istio", "Istio", tag.Spec.TargetRef.Name)
+				}
+				activeRev = ""
+			} else {
+				activeRev = i.Status.ActiveRevisionName
+			}
+			istioActiveRevisions[tag.Spec.TargetRef.Name] = activeRev
+		}
+		return activeRev != "" && activeRev == revisionName
+	default:
+		return false
+	}
 }
 
 func wrapEventHandler(logger logr.Logger, handler handler.EventHandler) handler.EventHandler {
