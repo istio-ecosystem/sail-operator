@@ -36,6 +36,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 const (
@@ -578,5 +579,118 @@ func newReconcilerTestConfig(t *testing.T) config.ReconcilerConfig {
 		Platform:                config.PlatformKubernetes,
 		DefaultProfile:          "",
 		MaxConcurrentReconciles: 1,
+	}
+}
+
+func TestMapOperatorResourceToReconcileRequest(t *testing.T) {
+	istioObj := &v1.Istio{
+		Name: "default",
+		Status: v1.IstioStatus{
+			ActiveRevisionName: "default-v1-24-1",
+		},
+	}
+	revNew := &v1.IstioRevision{
+		Name: "default-v1-24-1",
+	}
+	revOld := &v1.IstioRevision{
+		Name: "default-v1-24-0",
+	}
+
+	testCases := []struct {
+		name     string
+		ztunnels []client.Object
+		objects  []client.Object
+		eventObj client.Object
+		expected []reconcile.Request
+	}{
+		{
+			name: "ZTunnel with stale status and updated targetRef IstioRevision",
+			ztunnels: []client.Object{
+				&v1.ZTunnel{
+					Name: "default",
+					Spec: v1.ZTunnelSpec{
+						TargetRef: &v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "default-v1-24-1"},
+					},
+					Status: v1.ZTunnelStatus{
+						IstioRevision: "default-v1-24-0",
+					},
+				},
+			},
+			eventObj: revNew,
+			expected: []reconcile.Request{{Name: "default"}},
+		},
+		{
+			name: "ZTunnel with empty status and targetRef Istio on IstioRevision event",
+			ztunnels: []client.Object{
+				&v1.ZTunnel{
+					Name: "default",
+					Spec: v1.ZTunnelSpec{
+						TargetRef: &v1.TargetReference{Kind: v1.IstioKind, Name: "default"},
+					},
+				},
+			},
+			objects:  []client.Object{istioObj},
+			eventObj: revNew,
+			expected: []reconcile.Request{{Name: "default"}},
+		},
+		{
+			name: "ZTunnel with empty status and targetRef Istio on Istio event without active revision",
+			ztunnels: []client.Object{
+				&v1.ZTunnel{
+					Name: "default",
+					Spec: v1.ZTunnelSpec{
+						TargetRef: &v1.TargetReference{Kind: v1.IstioKind, Name: "default"},
+					},
+				},
+			},
+			eventObj: &v1.Istio{Name: "default"},
+			expected: []reconcile.Request{{Name: "default"}},
+		},
+		{
+			name: "ZTunnel still matches old status IstioRevision",
+			ztunnels: []client.Object{
+				&v1.ZTunnel{
+					Name: "default",
+					Spec: v1.ZTunnelSpec{
+						TargetRef: &v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "default-v1-24-1"},
+					},
+					Status: v1.ZTunnelStatus{
+						IstioRevision: "default-v1-24-0",
+					},
+				},
+			},
+			eventObj: revOld,
+			expected: []reconcile.Request{{Name: "default"}},
+		},
+		{
+			name: "ZTunnel without matching targetRef or status is not enqueued",
+			ztunnels: []client.Object{
+				&v1.ZTunnel{
+					Name: "default",
+					Spec: v1.ZTunnelSpec{
+						TargetRef: &v1.TargetReference{Kind: v1.IstioRevisionKind, Name: "other"},
+					},
+					Status: v1.ZTunnelStatus{
+						IstioRevision: "other",
+					},
+				},
+			},
+			eventObj: revNew,
+			expected: []reconcile.Request{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := NewWithT(t)
+			cfg := newReconcilerTestConfig(t)
+			objs := append([]client.Object{}, tc.ztunnels...)
+			objs = append(objs, tc.objects...)
+			cl := fake.NewClientBuilder().WithScheme(scheme.Scheme).WithObjects(objs...).WithStatusSubresource(&v1.Istio{}, &v1.ZTunnel{}).Build()
+			r := NewReconciler(cfg, cl, scheme.Scheme, nil)
+
+			got := r.mapOperatorResourceToReconcileRequest(context.TODO(), tc.eventObj)
+			g.Expect(got).To(Equal(tc.expected))
+		})
 	}
 }
