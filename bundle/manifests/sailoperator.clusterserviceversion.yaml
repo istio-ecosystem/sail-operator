@@ -720,11 +720,14 @@ spec:
               resources:
                 - servicemonitors
                 - podmonitors
+                - prometheusrules
               verbs:
                 - create
                 - delete
                 - get
                 - list
+                - patch
+                - update
             - apiGroups:
                 - perses.dev
               resources:
@@ -877,6 +880,9 @@ spec:
                         - fieldRef:
                             fieldPath: metadata.annotations
                           path: config.properties
+                        - fieldRef:
+                            fieldPath: metadata.labels
+                          path: config.labels
                     name: operator-config
       permissions:
         - rules:
