@@ -16,7 +16,17 @@
 # to avoid breaking API guarantees.
 versions:
   - name: v1.32-latest
-    ref: v1.32.0
+    ref: v1.32.2
+  - name: v1.32.2
+    version: 1.32.2
+    repo: https://github.com/istio/istio
+    commit: 1.32.2
+    charts:
+      - https://blob.istio.io/istio-release/charts/base-1.32.2.tgz
+      - https://blob.istio.io/istio-release/charts/istiod-1.32.2.tgz
+      - https://blob.istio.io/istio-release/charts/gateway-1.32.2.tgz
+      - https://blob.istio.io/istio-release/charts/cni-1.32.2.tgz
+      - https://blob.istio.io/istio-release/charts/ztunnel-1.32.2.tgz
   - name: v1.32.0
     version: 1.32.0
     repo: https://github.com/istio/istio
@@ -275,15 +285,15 @@ versions:
   - name: v1.21.6
     eol: true
   - name: master
-    ref: v1.33.0-alpha.ef1fd479
-  - name: v1.33.0-alpha.ef1fd479
-    version: 1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
+    ref: v1.33.0-alpha.126dc3f6
+  - name: v1.33.0-alpha.126dc3f6
+    version: 1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc
     repo: https://github.com/istio/istio
     branch: master
-    commit: ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa
+    commit: 126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc
     charts:
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa/helm/base-1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa/helm/cni-1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa/helm/gateway-1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa/helm/istiod-1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa.tgz
-      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa/helm/ztunnel-1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc/helm/base-1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc/helm/cni-1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc/helm/gateway-1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc/helm/istiod-1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc.tgz
+      - https://blob.istio.io/istio-build/dev/1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc/helm/ztunnel-1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc.tgz
