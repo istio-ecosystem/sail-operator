@@ -3,7 +3,7 @@ kind: Istio
 metadata:
   name: default
 spec:
-  version: v1.32.0
+  version: v1.32.2
   namespace: istio-system
   profile: ambient
   updateStrategy:

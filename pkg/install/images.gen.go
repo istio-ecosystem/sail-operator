@@ -21,6 +21,12 @@ import "github.com/istio-ecosystem/sail-operator/pkg/config"
 // DefaultImageDigests returns the default image digests for each supported Istio version.
 func DefaultImageDigests() map[string]config.IstioImageConfig {
 	return map[string]config.IstioImageConfig{
+		"v1.32.2": {
+			IstiodImage:  "quay.io/sail-dev/pilot:1.32.2",
+			ProxyImage:   "quay.io/sail-dev/proxyv2:1.32.2",
+			CNIImage:     "quay.io/sail-dev/install-cni:1.32.2",
+			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.32.2",
+		},
 		"v1.32.0": {
 			IstiodImage:  "quay.io/sail-dev/pilot:1.32.0",
 			ProxyImage:   "quay.io/sail-dev/proxyv2:1.32.0",
@@ -69,11 +75,11 @@ func DefaultImageDigests() map[string]config.IstioImageConfig {
 			CNIImage:     "quay.io/sail-dev/install-cni:1.31.0",
 			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.0",
 		},
-		"v1.33.0-alpha.ef1fd479": {
-			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa",
-			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa",
-			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa",
-			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.ef1fd47927a2d43fe30a6eb77fec3ff44c1c83aa",
+		"v1.33.0-alpha.126dc3f6": {
+			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
+			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
+			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
+			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
 		},
 	}
 }

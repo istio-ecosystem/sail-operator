@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc
+description: Helm chart for deploying Istio cluster resources and CRDs
+icon: https://istio.io/latest/favicons/android-192x192.png
+keywords:
+- istio
+name: base
+sources:
+- https://github.com/istio/istio
+version: 1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc
