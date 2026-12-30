@@ -284,7 +284,7 @@ _internal_defaults_do_not_set:
     # Dev builds from prow are on registry.istio.io/testing.
     hub: registry.istio.io/testing
     # Default tag for Istio images.
-    tag: 1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc
+    tag: 1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80
     # Variant of the image to use.
     # Currently supported are: [debug, distroless]
     variant: ""
