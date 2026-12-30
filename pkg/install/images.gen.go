@@ -75,11 +75,11 @@ func DefaultImageDigests() map[string]config.IstioImageConfig {
 			CNIImage:     "quay.io/sail-dev/install-cni:1.31.0",
 			ZTunnelImage: "quay.io/sail-dev/ztunnel:1.31.0",
 		},
-		"v1.33.0-alpha.126dc3f6": {
-			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
-			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
-			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
-			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.126dc3f6c101b12ab9abf9c2111a4cdfadcd83dc",
+		"v1.33.0-alpha.6b1e2422": {
+			IstiodImage:  "registry.istio.io/testing/pilot:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80",
+			ProxyImage:   "registry.istio.io/testing/proxyv2:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80",
+			CNIImage:     "registry.istio.io/testing/install-cni:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80",
+			ZTunnelImage: "registry.istio.io/testing/ztunnel:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80",
 		},
 	}
 }
