@@ -18,6 +18,11 @@ name: olm-e2e-sail
 # PREVIOUS_VERSION, so only a fresh install is tested there).
 #
 # Requires secrets: CRC_PULL_SECRET, QUAY_USER, QUAY_PWD.
+#
+# Dispatch inputs: test_tier (coverage tier), test_upgrade (test the upgrade
+# path), release_phase — "pre-release" (default) fails if the bundle version
+# is already in the community catalog; "after-release" tolerates a published
+# version for re-runs of a shipped release.
 
 on:
   workflow_dispatch:
@@ -34,6 +39,14 @@ on:
         required: false
         default: true
         type: boolean
+      release_phase:
+        description: pre-release = fail if the bundle version is already in the community catalog; after-release = tolerate a published version (re-run of a shipped release)
+        required: true
+        default: pre-release
+        type: choice
+        options:
+          - pre-release
+          - after-release
 
 permissions:
   contents: read
@@ -109,6 +122,13 @@ jobs:
     name: Generate bundle and catalog
     needs: [preflight, build-push]
     runs-on: ubuntu-latest
+    # make bundle needs license-lint, yq and operator-sdk, which only exist in
+    # the Istio build-tools container. The release workflow gets them through
+    # BUILD_WITH_CONTAINER=1 (make re-executes inside the container); this job
+    # instead runs the whole job in that container, like build-push below,
+    # where docker already works.
+    container:
+      image: ${{ needs.preflight.outputs.image }}
     outputs:
       catalog_img: ${{ steps.catalog.outputs.catalog_img }}
       channel: ${{ steps.catalog.outputs.channel }}
@@ -118,10 +138,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
 
       - name: Login to quay.io
         uses: docker/login-action@v3
@@ -135,14 +151,20 @@ jobs:
       # the catalog under test matches what ships to OperatorHub.
       - name: Generate bundle, bundle image and catalog image
         id: catalog
+        # the build-tools container's default shell is sh, which supports
+        # neither pipefail nor the script's bashisms
+        shell: bash
         env:
           HUB: quay.io/sail-dev
           TAG: ${{ needs.build-push.outputs.tag }}
           USE_IMAGE_DIGESTS: "true"
           BUILD_WITH_CONTAINER: "0"
           TEST_UPGRADE: ${{ inputs.test_upgrade }}
+          RELEASE_PHASE: ${{ inputs.release_phase || 'pre-release' }}
         run: |
           set -euo pipefail
+
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
 
           OPERATOR_IMG="${HUB}/sail-operator:${TAG}"
           BUNDLE_IMG="${HUB}/sail-operator-bundle:${TAG}"
@@ -221,6 +243,9 @@ jobs:
           fi
           if [[ -n "${DEFAULT_CHANNEL}" && "${DEFAULT_CHANNEL}" != "null" ]]; then
             args+=(--default-channel "${DEFAULT_CHANNEL}")
+          fi
+          if [[ "${RELEASE_PHASE}" == "pre-release" ]]; then
+            args+=(--require-unpublished)
           fi
           ./hack/operatorhub/generate-fbc.sh "${args[@]}"
 

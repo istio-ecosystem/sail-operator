@@ -186,9 +186,13 @@ metadata:
 spec: {}
 EOF
 
+  # 15m: OLM's catalog operator can take several minutes to place the registry
+  # pod on a small CRC node (a run was observed where the pod sat unscheduled
+  # for ~4.5m while the image itself pulled in under 5s), which exhausts a
+  # shorter timeout just before the source turns READY.
   echo "Waiting for CatalogSource ${catalog_source} to be READY ..."
   if ! "${command}" wait "catalogsource/${catalog_source}" -n "${namespace}" \
-    --for 'jsonpath={.status.connectionState.lastObservedState}=READY' --timeout=5m; then
+    --for 'jsonpath={.status.connectionState.lastObservedState}=READY' --timeout=15m; then
     echo "ERROR: CatalogSource not READY; dumping status for diagnosis"
     "${command}" describe catalogsource "${catalog_source}" -n "${namespace}" || true
     "${command}" get pods -n "${namespace}" -o wide || true
@@ -335,10 +339,14 @@ run_e2e() {
 
 # Tier -> ginkgo label filter. smoke matches the smoke tier of crc-e2e-ci.sh:
 # basic mesh installation and reconciliation against the OLM-deployed
-# operator.
+# operator. Unlike crc-e2e-ci.sh (main-only), this workflow also runs from
+# release branches, whose specs predate the 'crc' label, so the filter selects
+# the same three suites (operator, sidecar, ambient) by their stable labels;
+# on main this is the same set as 'crc && smoke' (the only crc-labeled smoke
+# specs), and monitoring smoke is excluded on both.
 case "${tier}" in
   smoke)
-    filter='crc && smoke && !tls-profile'
+    filter='smoke && (operator || sidecar || ambient) && !tls-profile'
     ;;
   *)
     echo "ERROR: unknown tier '${tier}' (supported: smoke)" >&2

@@ -65,6 +65,9 @@ Options:
   --community-fbc URL          Published FBC template the replaces edge is verified
                                against (default: community-operators-prod basic.yaml;
                                pass an empty value to skip the verification)
+  --require-unpublished        Fail if the bundle version is already present in any
+                               target channel of the published catalog (pre-release
+                               check; the default is to tolerate it for re-runs)
   --output-dir DIR             Output directory (default: catalog-fbc)
   --opm PATH                   opm binary used for validation (default: opm; install
                                with 'make opm')
@@ -84,6 +87,7 @@ REPLACES=""
 PREVIOUS_BUNDLE_IMAGE=""
 SKIP_RANGE=""
 COMMUNITY_FBC="https://raw.githubusercontent.com/redhat-openshift-ecosystem/community-operators-prod/main/operators/sailoperator/catalog-templates/basic.yaml"
+REQUIRE_UNPUBLISHED="false"
 OUTPUT_DIR="catalog-fbc"
 OPM="opm"
 OPM_BASE_IMAGE="quay.io/operator-framework/opm:latest"
@@ -129,6 +133,10 @@ while [[ $# -gt 0 ]]; do
     --community-fbc)
       COMMUNITY_FBC="${2:-}"
       shift 2
+      ;;
+    --require-unpublished)
+      REQUIRE_UNPUBLISHED="true"
+      shift
       ;;
     --output-dir)
       OUTPUT_DIR="${2:-}"
@@ -211,14 +219,26 @@ fi
 # pointing at a version that is not in the catalog, or skipping over a
 # published one. A channel that does not exist yet (new minor) is only
 # warned about.
-if [[ -n "${REPLACES_ENTRY}" && -n "${COMMUNITY_FBC}" ]]; then
+if [[ ( -n "${REPLACES_ENTRY}" || "${REQUIRE_UNPUBLISHED}" == "true" ) && -n "${COMMUNITY_FBC}" ]]; then
   MINOR_SERIES=$(cut -d. -f1,2 <<< "${VERSION}")
   COMMUNITY_FILE=$(mktemp)
   trap 'rm -f "${COMMUNITY_FILE}"' EXIT
   if ! curl -sfL "${COMMUNITY_FBC}" -o "${COMMUNITY_FILE}"; then
-    echo "Could not fetch the community FBC for the replaces verification: ${COMMUNITY_FBC}" >&2
+    echo "Could not fetch the community FBC: ${COMMUNITY_FBC}" >&2
     exit 1
   fi
+  if [[ "${REQUIRE_UNPUBLISHED}" == "true" ]]; then
+    for channel in "${CHANNEL_LIST[@]}"; do
+      ENTRIES=$(yq ".entries[] | select(.schema == \"olm.channel\" and .name == \"${channel}\").entries[].name" "${COMMUNITY_FILE}")
+      if grep -qx "${ENTRY_NAME}" <<< "${ENTRIES}"; then
+        echo "ERROR: ${ENTRY_NAME} is already present in channel ${channel} of the published catalog (${COMMUNITY_FBC})" >&2
+        echo "This looks like an after-release re-run. Re-run with release_phase=after-release, or bump VERSION." >&2
+        exit 1
+      fi
+    done
+    echo "Pre-release check OK: ${ENTRY_NAME} is not yet in the published catalog"
+  fi
+  if [[ -n "${REPLACES_ENTRY}" ]]; then
   MINOR_PATTERN="^${PACKAGE}\\.v${MINOR_SERIES//./\\.}\\."
   for channel in "${CHANNEL_LIST[@]}"; do
     ENTRIES=$(yq ".entries[] | select(.schema == \"olm.channel\" and .name == \"${channel}\").entries[].name" "${COMMUNITY_FILE}")
@@ -258,6 +278,7 @@ if [[ -n "${REPLACES_ENTRY}" && -n "${COMMUNITY_FBC}" ]]; then
     fi
   done
   echo "Replaces edge ${ENTRY_NAME} -> ${REPLACES_ENTRY} verified against the community catalog"
+  fi
 fi
 
 mkdir -p "${OUTPUT_DIR}"
@@ -333,11 +354,16 @@ echo "Validating ${OUTPUT_DIR}/catalog.yaml with ${OPM} ..."
 "${OPM}" validate "${OUTPUT_DIR}"
 
 # Catalog image Dockerfile: the opm base image serves /configs and the label
-# tells OLM where the config is.
+# tells OLM where the config is. --cache-enforce-integrity=false is required:
+# opm serve (>= v1.73.0) enables the cache integrity check by default whenever
+# --cache-dir is set, and a fresh or partially populated cache dir (OLM mounts
+# a new emptyDir per catalog pod) fails that check with a fatal error, so the
+# catalog pod crash-loops forever. With the check off, a missing cache digest
+# means the cache is rebuilt from the image content.
 cat > "${OUTPUT_DIR}/catalog.Dockerfile" <<EOF
 FROM ${OPM_BASE_IMAGE}
 ENTRYPOINT ["/bin/opm"]
-CMD ["serve", "/configs", "--cache-dir=/tmp/cache"]
+CMD ["serve", "/configs", "--cache-dir=/tmp/cache", "--cache-enforce-integrity=false"]
 LABEL operators.operatorframework.io.index.configs.v1=/configs
 ADD catalog.yaml /configs/index.yaml
 EOF
