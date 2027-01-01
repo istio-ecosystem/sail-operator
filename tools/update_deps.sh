@@ -24,9 +24,32 @@ if [[ "$(uname)" == "Darwin" ]]; then
   SED_CMD="gsed"
 fi
 
-UPDATE_BRANCH=${UPDATE_BRANCH:-"master"}
+SCRIPTPATH="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+ROOTDIR=$(dirname "${SCRIPTPATH}")
+cd "${ROOTDIR}"
+
+# True for sail-operator release-X.Y branches (not local suffixes like release-1.31-backport
+# or midstream names like release-3.2 that are not Istio release branches).
+function is_release_branch() {
+  [[ "${1}" =~ ^release-[0-9]+\.[0-9]+$ ]]
+}
+
+# A release-X.Y branch tracks Istio's release-X.Y branch, main tracks master
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+if is_release_branch "${CURRENT_BRANCH}"; then
+  DEFAULT_UPDATE_BRANCH="${CURRENT_BRANCH}"
+else
+  DEFAULT_UPDATE_BRANCH="master"
+fi
+UPDATE_BRANCH=${UPDATE_BRANCH:-${DEFAULT_UPDATE_BRANCH}}
+# Exported so make update-common and make update-istio follow the same Istio branch
+export UPDATE_BRANCH
 # When true, only update to the latest patch version (keeps major.minor version the same)
-PIN_MINOR=${PIN_MINOR:-false}
+if is_release_branch "${UPDATE_BRANCH}"; then
+  PIN_MINOR=${PIN_MINOR:-true}
+else
+  PIN_MINOR=${PIN_MINOR:-false}
+fi
 # When true, skip Istio module updates (istio.io/istio and istio.io/client-go), do not add new Istio versions and only update tools
 TOOLS_ONLY=${TOOLS_ONLY:-false}
 # When true, mirror the operand images of any newly added Istio version before the manifests
@@ -40,10 +63,6 @@ MIRROR_IMAGES=${MIRROR_IMAGES:-false}
 # are needed after `make update-common` regenerates setup_env.sh / devcontainer.json.
 BUILD_TOOLS_REGISTRY=${BUILD_TOOLS_REGISTRY:-}
 BUILD_TOOLS_PROJECT=${BUILD_TOOLS_PROJECT:-}
-
-SCRIPTPATH="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-ROOTDIR=$(dirname "${SCRIPTPATH}")
-cd "${ROOTDIR}"
 
 # Extract tool versions from Makefile
 function getVersionFromMakefile() {
@@ -281,6 +300,28 @@ fi
 # Update Istio versions in the Documentation files
 ./hack/update-istio-in-docs.sh
 
+# A new release branch starts as a copy of main: pin it to its own Istio minor and to the
+# stable OLM channels, and drop the master dev build. On main, VERSION follows the dev build.
+CURRENT_VERSION=$(getVersionFromMakefile VERSION)
+if is_release_branch "${UPDATE_BRANCH}"; then
+  MINOR="${UPDATE_BRANCH#release-}"
+  if [[ "${CURRENT_VERSION}" != "${MINOR}".* ]]; then
+    "$SED_CMD" -i "s|^VERSION ?= .*|VERSION ?= ${MINOR}.0|" "${ROOTDIR}/Makefile.core.mk"
+  fi
+  # shellcheck disable=SC2016
+  "$SED_CMD" -i \
+    -e 's|^TAG ?= .*|TAG ?= ${VERSION}|' \
+    -e 's|^CHANNEL_PREFIX := dev$|CHANNEL_PREFIX := stable\nDEFAULT_CHANNEL := stable|' \
+    -e 's|^CHANNELS ?= .*|CHANNELS := $(DEFAULT_CHANNEL),$(CHANNEL_PREFIX)-$(MINOR_VERSION)|' \
+    "${ROOTDIR}/Makefile.core.mk"
+  yq -i 'del(.versions[] | select(.name == "master" or .branch != null))' "${ROOTDIR}/pkg/istioversion/versions.yaml"
+else
+  DEV_MINOR=$(yq '.versions[] | select(.branch == "master") | .version' "${ROOTDIR}/pkg/istioversion/versions.yaml" | cut -d. -f1,2)
+  if [[ -n "${DEV_MINOR}" && "${CURRENT_VERSION}" != "${DEV_MINOR}".* ]]; then
+    "$SED_CMD" -i "s|^VERSION ?= .*|VERSION ?= ${DEV_MINOR}.0|" "${ROOTDIR}/Makefile.core.mk"
+  fi
+fi
+
 # Regenerate files
 if [[ "${TOOLS_ONLY}" != "true" ]]; then
   make update-istio
@@ -298,4 +339,20 @@ if [[ "${TOOLS_ONLY}" != "true" ]]; then
 else
   echo "Skipping 'make update-istio' (TOOLS_ONLY=true), running 'make gen' only"
   make gen
+fi
+
+# When main's newest vX.Y-latest points at a GA Istio release, add release-X.Y to the
+# update-deps matrix. The release-branch job cuts the ref once that same GA condition holds;
+# wait until then so the matrix does not reference a branch that does not exist yet.
+if [[ "${UPDATE_BRANCH}" == "master" ]]; then
+  NEWEST_MINOR=$(yq '.versions[].name | select(test("^v[0-9]+\\.[0-9]+-latest$"))' "${ROOTDIR}/pkg/istioversion/versions.yaml" \
+    | "$SED_CMD" -E 's/^v(.*)-latest$/\1/' | sort -V | tail -n 1)
+  NEWEST_REF=$(yq -r ".versions[] | select(.name == \"v${NEWEST_MINOR}-latest\") | .ref // \"\"" "${ROOTDIR}/pkg/istioversion/versions.yaml")
+  if [[ -n "${NEWEST_MINOR}" && "${NEWEST_REF}" != *-* ]] \
+      && ! grep -q -- "- branch: release-${NEWEST_MINOR}$" .github/workflows/update-deps.yaml; then
+    "$SED_CMD" -i "0,/^\( *\)- branch: release-/s//\1- branch: release-${NEWEST_MINOR}\n\1  env: MIRROR_IMAGES=true\n&/" .github/workflows/update-deps.yaml
+    echo "Added release-${NEWEST_MINOR} to update-deps.yaml"
+  elif [[ -n "${NEWEST_MINOR}" && "${NEWEST_REF}" == *-* ]]; then
+    echo "Skipping matrix entry for release-${NEWEST_MINOR}: ${NEWEST_REF} is still a pre-release"
+  fi
 fi
