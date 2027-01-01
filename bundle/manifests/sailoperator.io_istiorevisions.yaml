@@ -13130,7 +13130,7 @@ spec:
               version:
                 description: |-
                   Defines the version of Istio to install.
-                  Must be one of: v1.32.2, v1.32.0, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.33.0-alpha.6b1e2422.
+                  Must be one of: v1.32.2, v1.32.0, v1.31.6, v1.31.5, v1.31.4, v1.31.3, v1.31.2, v1.31.1, v1.31.0, v1.33.0-alpha.ffc75eb0.
                 enum:
                 - v1.32.2
                 - v1.32.0
@@ -13215,7 +13215,7 @@ spec:
                 - v1.22.6
                 - v1.22.5
                 - v1.21.6
-                - v1.33.0-alpha.6b1e2422
+                - v1.33.0-alpha.ffc75eb0
                 type: string
             required:
             - namespace

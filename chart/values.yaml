@@ -38,10 +38,10 @@ deployment:
     images.v1_31_0.istiod: quay.io/sail-dev/pilot:1.31.0
     images.v1_31_0.proxy: quay.io/sail-dev/proxyv2:1.31.0
     images.v1_31_0.cni: quay.io/sail-dev/install-cni:1.31.0
-    images.v1_33_0-alpha_6b1e2422.ztunnel: registry.istio.io/testing/ztunnel:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80
-    images.v1_33_0-alpha_6b1e2422.istiod: registry.istio.io/testing/pilot:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80
-    images.v1_33_0-alpha_6b1e2422.proxy: registry.istio.io/testing/proxyv2:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80
-    images.v1_33_0-alpha_6b1e2422.cni: registry.istio.io/testing/install-cni:1.33.0-alpha.6b1e24220efb4b4c39dddfd51b4c68ab6d349c80
+    images.v1_33_0-alpha_ffc75eb0.ztunnel: registry.istio.io/testing/ztunnel:1.33.0-alpha.ffc75eb02abfc6c5fd3ad35aebe37307157f9a17
+    images.v1_33_0-alpha_ffc75eb0.istiod: registry.istio.io/testing/pilot:1.33.0-alpha.ffc75eb02abfc6c5fd3ad35aebe37307157f9a17
+    images.v1_33_0-alpha_ffc75eb0.proxy: registry.istio.io/testing/proxyv2:1.33.0-alpha.ffc75eb02abfc6c5fd3ad35aebe37307157f9a17
+    images.v1_33_0-alpha_ffc75eb0.cni: registry.istio.io/testing/install-cni:1.33.0-alpha.ffc75eb02abfc6c5fd3ad35aebe37307157f9a17
 revisionHistoryLimit: 10
 service:
   port: 8443
@@ -69,7 +69,7 @@ csv:
     - v1.31.1
     - v1.31.0
     - master
-    - v1.33.0-alpha.6b1e2422
+    - v1.33.0-alpha.ffc75eb0
 
     [See this page](https://github.com/istio-ecosystem/sail-operator/blob/main/bundle/README.md) for instructions on how to use it.
   support: Community based
