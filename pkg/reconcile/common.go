@@ -50,6 +50,9 @@ type Config struct {
 	// TLSConfig holds the TLS configuration from the platform (e.g. OpenShift APIServer).
 	// Nil when not applicable.
 	TLSConfig *config.TLSConfig
+
+	// OperatorConfig holds operator-wide configuration such as image digests
+	OperatorConfig config.OperatorConfig
 }
 
 // GetChartPath returns the path to a chart for a given version.

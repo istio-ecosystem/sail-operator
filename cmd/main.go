@@ -75,7 +75,7 @@ func main() {
 	flag.BoolVar(&printVersion, "version", printVersion, "Prints version information and exits")
 	flag.BoolVar(&leaderElectionEnabled, "leader-elect", true,
 		"Enable leader election for this operator. Enabling this will ensure there is only one active controller manager.")
-	flag.BoolVar(&config.Config.EnablePersesDashboards, "enable-perses-dashboards", false,
+	flag.BoolVar(&reconcilerCfg.OperatorConfig.EnablePersesDashboards, "enable-perses-dashboards", false,
 		"Wait for PersesDashboard CRD and install or upgrade bundled Istio dashboards in the operator namespace. Disabled by default.")
 
 	flag.BoolVar(&enqueuelogger.LogEnqueueEvents, "log-enqueue-events", false, "Whether to log events that cause an object to be enqueued for reconciliation")
@@ -112,12 +112,13 @@ func main() {
 
 	setupLog.Info(version.Info.String())
 	setupLog.Info("reading config")
-	err := config.Read(configFile)
+	err := config.ReadInto(configFile, &reconcilerCfg.OperatorConfig)
 	if err != nil {
 		setupLog.Error(err, "unable to read config file at "+configFile)
 		os.Exit(1)
 	}
-	setupLog.Info("config loaded", "config", config.Config)
+	config.Config = reconcilerCfg.OperatorConfig
+	setupLog.Info("config loaded", "config", reconcilerCfg.OperatorConfig)
 
 	cfg := ctrl.GetConfigOrDie()
 	if logAPIRequests {
@@ -292,7 +293,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if config.Config.EnablePersesDashboards {
+	if reconcilerCfg.OperatorConfig.EnablePersesDashboards {
 		err = perses.NewInstaller(reconcilerCfg.OperatorNamespace, chartManager, mgr.GetCache()).
 			SetupWithManager(mgr)
 		if err != nil {

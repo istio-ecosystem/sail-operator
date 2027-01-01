@@ -111,6 +111,7 @@ func (r *Reconciler) newCNIReconciler() *sharedreconcile.CNIReconciler {
 		DefaultProfile:    r.Config.DefaultProfile,
 		OperatorNamespace: r.Config.OperatorNamespace,
 		ChartManager:      r.ChartManager,
+		OperatorConfig:    r.Config.OperatorConfig,
 	}, r.Client)
 }
 

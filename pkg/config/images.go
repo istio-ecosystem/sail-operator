@@ -53,13 +53,18 @@ func ParseImageDigestsFromAnnotations(ann map[string]string) (map[string]IstioIm
 	return cfg.ImageDigests, nil
 }
 
-// MergeImageDigests overlays parsed image digests into the global operator config.
-func MergeImageDigests(digests map[string]IstioImageConfig) {
+// MergeImageDigestsInto overlays parsed image digests into the specified operator config.
+func MergeImageDigestsInto(digests map[string]IstioImageConfig, cfg *OperatorConfig) {
 	if len(digests) == 0 {
 		return
 	}
-	if Config.ImageDigests == nil {
-		Config.ImageDigests = make(map[string]IstioImageConfig, len(digests))
+	if cfg.ImageDigests == nil {
+		cfg.ImageDigests = make(map[string]IstioImageConfig, len(digests))
 	}
-	maps.Copy(Config.ImageDigests, digests)
+	maps.Copy(cfg.ImageDigests, digests)
+}
+
+// MergeImageDigests overlays parsed image digests into the global operator config.
+func MergeImageDigests(digests map[string]IstioImageConfig) {
+	MergeImageDigestsInto(digests, &Config)
 }

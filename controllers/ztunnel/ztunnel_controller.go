@@ -140,6 +140,7 @@ func (r *Reconciler) newZTunnelReconciler() *sharedreconcile.ZTunnelReconciler {
 		OperatorNamespace: r.Config.OperatorNamespace,
 		ChartManager:      r.ChartManager,
 		TLSConfig:         r.Config.TLSConfig,
+		OperatorConfig:    r.Config.OperatorConfig,
 	}, r.Client)
 }
 

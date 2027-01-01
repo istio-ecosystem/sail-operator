@@ -170,3 +170,59 @@ images.v1_20_0.ztunnel=ztunnel-test
 		})
 	}
 }
+
+func TestReadInto(t *testing.T) {
+	data := `
+images.v1_20_0.istiod=istiod-test
+images.v1_20_0.proxy=proxy-test
+images.v1_20_0.cni=cni-test
+images.v1_20_0.ztunnel=ztunnel-test
+`
+	file, err := os.CreateTemp("", "config-*.properties")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = os.Remove(file.Name())
+	}()
+
+	if _, err := file.WriteString(data); err != nil {
+		t.Fatal(err)
+	}
+
+	var cfg OperatorConfig
+	if err := ReadInto(file.Name(), &cfg); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	expected := OperatorConfig{
+		ImageDigests: map[string]IstioImageConfig{
+			"v1.20.0": testImages,
+		},
+	}
+	if diff := cmp.Diff(cfg, expected); diff != "" {
+		t.Fatal("config did not match expectation:\n\n", diff)
+	}
+}
+
+func TestReadBytesInto(t *testing.T) {
+	data := `
+images.v1_20_0.istiod=istiod-test
+images.v1_20_0.proxy=proxy-test
+images.v1_20_0.cni=cni-test
+images.v1_20_0.ztunnel=ztunnel-test
+`
+	var cfg OperatorConfig
+	if err := ReadBytesInto([]byte(data), &cfg); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	expected := OperatorConfig{
+		ImageDigests: map[string]IstioImageConfig{
+			"v1.20.0": testImages,
+		},
+	}
+	if diff := cmp.Diff(cfg, expected); diff != "" {
+		t.Fatal("config did not match expectation:\n\n", diff)
+	}
+}

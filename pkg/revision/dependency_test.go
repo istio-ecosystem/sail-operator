@@ -31,6 +31,7 @@ func mockComputeValues(
 	platform config.Platform,
 	defaultProfile, userProfile string, _ fs.FS, _ string,
 	_ *config.TLSConfig,
+	_ config.OperatorConfig,
 ) (*v1.Values, error) {
 	if values == nil {
 		values = &v1.Values{}
