@@ -52,7 +52,7 @@ var _ = Describe("Migration Sidecar-Ambient Coexistence Validation", Ordered,
 		SetDefaultEventuallyTimeout(time.Duration(defaultTimeout) * time.Second)
 		SetDefaultEventuallyPollingInterval(time.Second)
 
-		version := istioversion.GetLatestAmbientVersion()
+		version, versionErr := istioversion.GetLatestAmbientVersion()
 
 		Context(fmt.Sprintf("Migration testing with Istio %s", version.Version), func() {
 			var clr cleaner.Cleaner
@@ -60,6 +60,7 @@ var _ = Describe("Migration Sidecar-Ambient Coexistence Validation", Ordered,
 			stableClientNamespace := "stable-client"
 
 			BeforeAll(func(ctx SpecContext) {
+				Expect(versionErr).NotTo(HaveOccurred())
 				clr = cleaner.New(cl)
 				clr.Record(ctx)
 

@@ -62,16 +62,16 @@ func toKeys(key string) []string {
 	return strings.Split(key, ".")
 }
 
-func FromValues(values any) Values {
+func FromValues(values any) (Values, error) {
 	var obj Values
 	data, err := json.Marshal(values)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("failed to marshal values: %w", err)
 	}
 	if err = json.Unmarshal(data, &obj); err != nil {
-		panic(err)
+		return nil, fmt.Errorf("failed to unmarshal values: %w", err)
 	}
-	return obj
+	return obj, nil
 }
 
 func ToValues[V any](helmValues Values, values V) (V, error) {
@@ -86,7 +86,12 @@ func ToValues[V any](helmValues Values, values V) (V, error) {
 		return values, fmt.Errorf("failed to unmarshal into Values struct: %w:\n%v", err, string(data))
 	}
 
-	if dropped := DroppedKeys(helmValues, FromValues(values), ""); len(dropped) > 0 {
+	roundTripped, err := FromValues(values)
+	if err != nil {
+		return values, fmt.Errorf("failed to convert Values struct: %w", err)
+	}
+
+	if dropped := DroppedKeys(helmValues, roundTripped, ""); len(dropped) > 0 {
 		sort.Strings(dropped)
 		log.Warnf("ToValues: the following Helm value keys were dropped during conversion to typed struct "+
 			"(they have no matching field in the Go type): %v", dropped)

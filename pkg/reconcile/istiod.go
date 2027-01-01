@@ -73,7 +73,10 @@ func (r *IstiodReconciler) Install(
 	revisionName string,
 	ownerRef *metav1.OwnerReference,
 ) error {
-	helmValues := helm.FromValues(values)
+	helmValues, err := helm.FromValues(values)
+	if err != nil {
+		return fmt.Errorf("failed to convert values: %w", err)
+	}
 
 	// Install istiod chart
 	istiodChartPath := GetChartPath(version, constants.IstiodChartName)

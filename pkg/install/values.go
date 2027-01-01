@@ -52,8 +52,14 @@ func MergeValues(base, overlay *v1.Values) (*v1.Values, error) {
 	if overlay == nil {
 		return base, nil
 	}
-	baseMap := helm.FromValues(base)
-	overlayMap := helm.FromValues(overlay)
+	baseMap, err := helm.FromValues(base)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert base values: %w", err)
+	}
+	overlayMap, err := helm.FromValues(overlay)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert overlay values: %w", err)
+	}
 	merged := istiovalues.MergeOverwrite(baseMap, overlayMap)
 	result, err := helm.ToValues(merged, &v1.Values{})
 	if err != nil {

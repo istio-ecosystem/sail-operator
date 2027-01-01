@@ -119,11 +119,14 @@ func (r *Reconciler) installHelmChart(ctx context.Context, ztunnel *v1.ZTunnel,
 	}
 
 	if rev != nil && rev.Spec.Values != nil {
-		revisionValues := helm.FromValues(v1.Values{
+		revisionValues, err := helm.FromValues(v1.Values{
 			MeshConfig: rev.Spec.Values.MeshConfig,
 			Revision:   rev.Spec.Values.Revision,
 			Global:     rev.Spec.Values.Global,
 		})
+		if err != nil {
+			return fmt.Errorf("failed to convert revision values: %w", err)
+		}
 		return ztunnelReconciler.Install(
 			ctx, ztunnel.Spec.Version, ztunnel.Spec.Namespace, ztunnel.Spec.Values, &ownerReference, revisionValues)
 	}

@@ -55,7 +55,10 @@ func OverrideVendorDefaults(defaults map[string]map[string]any) {
 // Istio configuration (*v1.Values) for a given Istio version.
 func ApplyIstioVendorDefaults(version string, values *v1.Values) (*v1.Values, error) {
 	// Convert the specific *v1.Values struct to a generic map[string]any
-	userHelmValues := helm.FromValues(values)
+	userHelmValues, err := helm.FromValues(values)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert values for istio: %w", err)
+	}
 
 	mergedHelmValues, err := applyVendorDefaultsForResourceType(version, v1.IstioKind, userHelmValues)
 	if err != nil {
@@ -74,7 +77,10 @@ func ApplyIstioVendorDefaults(version string, values *v1.Values) (*v1.Values, er
 // Istio CNI configuration (*v1.CNIValues) for a given Istio version.
 func ApplyIstioCNIVendorDefaults(version string, values *v1.CNIValues) (*v1.CNIValues, error) {
 	// Convert the specific *v1.CNIValues struct to a generic map[string]any
-	userHelmValues := helm.FromValues(values)
+	userHelmValues, err := helm.FromValues(values)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert values for istiocni: %w", err)
+	}
 
 	mergedHelmValues, err := applyVendorDefaultsForResourceType(version, v1.IstioCNIKind, userHelmValues)
 	if err != nil {
@@ -92,7 +98,10 @@ func ApplyIstioCNIVendorDefaults(version string, values *v1.CNIValues) (*v1.CNIV
 // ApplyZTunnelVendorDefaults applies vendor-specific default values to the provided
 // ZTunnel configuration (*v1.ZTunnelValues) for a given Istio version.
 func ApplyZTunnelVendorDefaults(version string, values *v1.ZTunnelValues) (*v1.ZTunnelValues, error) {
-	userHelmValues := helm.FromValues(values)
+	userHelmValues, err := helm.FromValues(values)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert values for ztunnel: %w", err)
+	}
 
 	mergedHelmValues, err := applyVendorDefaultsForResourceType(version, v1.ZTunnelKind, userHelmValues)
 	if err != nil {

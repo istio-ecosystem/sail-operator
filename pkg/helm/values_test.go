@@ -272,7 +272,10 @@ func TestToValuesWithUnknownKeys(t *testing.T) {
 		t.Errorf("expected Value=42, got %d", result.Value)
 	}
 
-	roundTripped := FromValues(result)
+	roundTripped, err := FromValues(result)
+	if err != nil {
+		t.Fatalf("FromValues returned error: %v", err)
+	}
 	dropped := DroppedKeys(input, roundTripped, "")
 	if len(dropped) != 1 || dropped[0] != "unknown" {
 		t.Errorf("expected dropped=[unknown], got %v", dropped)
@@ -290,7 +293,10 @@ func TestToValuesNoUnknownKeys(t *testing.T) {
 		t.Fatalf("ToValues returned error: %v", err)
 	}
 
-	roundTripped := FromValues(result)
+	roundTripped, err := FromValues(result)
+	if err != nil {
+		t.Fatalf("FromValues returned error: %v", err)
+	}
 	dropped := DroppedKeys(input, roundTripped, "")
 	if len(dropped) != 0 {
 		t.Errorf("expected no dropped keys, got %v", dropped)
@@ -299,4 +305,30 @@ func TestToValuesNoUnknownKeys(t *testing.T) {
 	if result.Name != "test" || result.Value != 42 {
 		t.Errorf("unexpected result: %+v", result)
 	}
+}
+
+func TestFromValues(t *testing.T) {
+	t.Run("valid struct", func(t *testing.T) {
+		got, err := FromValues(testStruct{Name: "test", Value: 42})
+		if err != nil {
+			t.Fatalf("FromValues returned unexpected error: %v", err)
+		}
+		if got["name"] != "test" || got["value"] != float64(42) {
+			t.Errorf("unexpected Values: %v", got)
+		}
+	})
+
+	t.Run("unmarshalable input returns error", func(t *testing.T) {
+		_, err := FromValues(make(chan int))
+		if err == nil {
+			t.Fatal("expected error for unmarshalable input, got nil")
+		}
+	})
+
+	t.Run("non-object JSON input returns error", func(t *testing.T) {
+		_, err := FromValues("not-an-object")
+		if err == nil {
+			t.Fatal("expected error for non-object input, got nil")
+		}
+	})
 }
