@@ -39,7 +39,9 @@ func (p *StatusPatch) Type() types.PatchType {
 func (p *StatusPatch) Data(obj client.Object) ([]byte, error) {
 	data := []jsonpatch.Operation{
 		{
-			Operation: "replace",
+			// Use "add" rather than "replace" because RFC 6902 "add" creates /status
+			// if it was never initialized and replaces it if it already exists.
+			Operation: "add",
 			Path:      "/status",
 			Value:     p.status,
 		},
