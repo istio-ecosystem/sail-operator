@@ -100,6 +100,17 @@ func TestApplyFipsValues(t *testing.T) {
 			},
 		},
 		{
+			name:        "version 1.30.1 uses fips-140-2",
+			fipsEnabled: true,
+			version:     "1.30.1",
+			inputValues: &v1.Values{},
+			expectValues: &v1.Values{
+				Pilot: &v1.PilotConfig{
+					Env: map[string]string{"COMPLIANCE_POLICY": fips140_2},
+				},
+			},
+		},
+		{
 			name:        "version > 1.30 uses fips-140-3",
 			fipsEnabled: true,
 			version:     "1.31.0",
@@ -264,6 +275,28 @@ func TestApplyZTunnelFipsValues(t *testing.T) {
 			name:        "version 1.30 still sets TLS12_ENABLED",
 			fipsEnabled: true,
 			version:     "1.30.0",
+			inputValues: &v1.ZTunnelValues{},
+			expectValues: &v1.ZTunnelValues{
+				ZTunnel: &v1.ZTunnelConfig{
+					Env: map[string]string{"TLS12_ENABLED": "true"},
+				},
+			},
+		},
+		{
+			name:        "version 1.30.1 still sets TLS12_ENABLED",
+			fipsEnabled: true,
+			version:     "1.30.1",
+			inputValues: &v1.ZTunnelValues{},
+			expectValues: &v1.ZTunnelValues{
+				ZTunnel: &v1.ZTunnelConfig{
+					Env: map[string]string{"TLS12_ENABLED": "true"},
+				},
+			},
+		},
+		{
+			name:        "version 1.30.2 still sets TLS12_ENABLED",
+			fipsEnabled: true,
+			version:     "1.30.2",
 			inputValues: &v1.ZTunnelValues{},
 			expectValues: &v1.ZTunnelValues{
 				ZTunnel: &v1.ZTunnelConfig{
